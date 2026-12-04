@@ -2,7 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-04
-- **Related:** [ADR 0001](0001-enforce-hardware-key-at-the-target.md), [secrets upgrade plan](../secrets-upgrade-plan.md)
+- **Related:** [ADR 0001](0001-enforce-hardware-key-at-the-target.md), [v2.0 plan](../v2-plan.md)
 
 ## Context
 
@@ -19,14 +19,14 @@ Goals:
 
 1. **Vaultwarden is the vault.** It already runs in the cluster and has clients for every device. It is unlocked with a master password that only the operator knows, plus FIDO2 on both YubiKeys as the second factor. Organisations, sharing and emergency access are not used: those features rely on RSA, while a personal vault is encrypted with AES-256 only.
 2. **Only the operator creates and enters secrets.** A new value is generated in Vaultwarden and entered into its SOPS file by the operator in their own terminal (`sops edit`). The assistant prepares file structure, keys and manifests with placeholders, and never runs a command that prints a secret.
-3. **SOPS moves to post-quantum age recipients.** Files in the repository are encrypted to a hybrid ML-KEM-768 + X25519 recipient. The operator's private identity for it is stored only locally, wrapped with `age-plugin-fido2-hmac`, so editing a secret needs a touch. The Pi keeps its own key so that the cluster can decrypt without the operator; that key never leaves the Pi.
+3. **SOPS moves to post-quantum age recipients.** Files in the repository are encrypted to hybrid ML-KEM-768 + X25519 recipients: both YubiKeys through `age-plugin-fido2-hmac` (post-quantum by default from v0.6), an offline recovery key, and the Pi's own key so that the cluster can decrypt without the operator. Editing a secret needs a touch. How the Pi's key survives a rebuild is decided in [ADR 0003](0003-one-touch-rebuild.md).
 4. **The assistant gets its own account on the Pi** without docker group membership and with a Kubernetes role that can read everything except Secrets. More rights only inside an approval window that needs a touch, the same rule as in ADR 0001.
 5. **Services that support OIDC sign in through a self-hosted identity provider** (Pocket ID) with a passkey on the YubiKey. Each service keeps a local break-glass admin account whose password lives in the vault.
 
 ## Alternatives considered
 
 - **Master password on the YubiKey (static password slot).** Rejected: anyone holding the key would hold the vault. Knowledge plus possession is the stronger combination.
-- **`age-plugin-yubikey` for the SOPS identity.** Rejected for the repository secrets: it uses PIV with P-256, which is not post-quantum. Wrapping a post-quantum identity with FIDO2 keeps both properties.
+- **`age-plugin-yubikey` for the SOPS identity.** Rejected for the repository secrets: it uses PIV with P-256, which is not post-quantum. `age-plugin-fido2-hmac` binds the key to the YubiKey and uses a post-quantum hybrid.
 - **Syncing secrets from the vault into the cluster automatically** (external-secrets with a Bitwarden provider). Not possible with Vaultwarden, which does not implement Bitwarden Secrets Manager, and it would give the cluster read access to the vault. The vault stays the source; SOPS is the copy the cluster reads.
 - **A KeePassXC file with YubiKey challenge-response** instead of Vaultwarden. Independent of the Pi, but no comfortable phone client; Vaultwarden clients keep an offline copy, which covers a Pi outage for reading.
 

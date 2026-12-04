@@ -158,7 +158,7 @@ What this setup does **not** protect against, stated plainly:
 | 5 | The control station approves `git push`, enforced on the target in the same way | planned |
 | afterwards | A weekly security check that reports its result through ntfy | planned |
 
-**In progress:** replacing every secret, with a hardware-gated vault as the single source of truth, post-quantum SOPS and a restricted account for the AI assistant. See the [secrets upgrade plan](secrets-upgrade-plan.md) and [ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md).
+**In progress: v2.0.** A rebuild on Ubuntu 26.04 LTS with new credentials everywhere, post-quantum encryption, a hardware-gated vault as the single source of truth, a restricted account for the AI assistant and a rebuild that needs one touch. See the [v2.0 plan](v2-plan.md) and ADRs [0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md) and [0003](adr/0003-one-touch-rebuild.md).
 
 Still open from the original plan and not part of these phases: passkeys for the GitHub and Tailscale logins, WebAuthn for Vaultwarden, and the offline age recovery key on a YubiKey.
 

@@ -10,9 +10,9 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Added
 
-- `docs/secrets-upgrade-plan.md` and ADR 0002: every secret is replaced and set only by the operator, Vaultwarden
-  with YubiKeys becomes the single source of truth, SOPS moves to post-quantum age recipients, and the AI
-  assistant gets a restricted account.
+- `docs/v2-plan.md` with ADR 0002 and ADR 0003: plan for v2.0 (Ubuntu 26.04, new credentials everywhere,
+  post-quantum encryption, operator-only secrets with Vaultwarden as the single source of truth, restricted
+  account for the AI assistant, rebuild with one touch).
 - `docs/security.md`: hardware keys as the root of trust, as implemented on 3 and 4 December 2026 (two
   YubiKeys, `ed25519-sk` SSH only, `gh` token encrypted with age + `age-plugin-fido2-hmac`, approval windows),
   with its limits and the next phases. Replaces the earlier "planned hardening" section.
