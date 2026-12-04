@@ -126,7 +126,19 @@ Further reading: [docs/security.md](docs/security.md) covers the "why" behind ev
 
 Secrets are encrypted at rest with [SOPS](https://github.com/getsops/sops) + [Age](https://github.com/FiloSottile/age): no external secret server, ciphertext lives directly in Git. The cluster is unreachable from the internet, and from the local network only DNS and key-only SSH are open; all access to services goes through a [Tailscale](https://tailscale.com) zero-trust tailnet, enforced at both the Kubernetes (`loadBalancerSourceRanges`) and host (UFW default-deny) layers.
 
-Full design rationale (SOPS vs. Vault tradeoffs, zero-trust network enforcement, disaster recovery, backup strategy) → **[docs/security.md](docs/security.md)**
+### Hardware keys as the root of trust
+
+Since December 2026, two FIDO2 YubiKeys (daily and backup) are the root of trust for operator access:
+
+- **SSH accepts only `ed25519-sk` keys.** The daily key needs a touch, the backup key a touch and its PIN. All old key files are removed.
+- **The GitHub CLI token is encrypted** with age and `age-plugin-fido2-hmac`; a wrapper decrypts it for each call, with a touch.
+- **Every touch is explained:** a macOS notification says what the key is about to approve, because the key itself has no display.
+- **Approval windows** keep this usable: one OpenSSH `ControlMaster` connection per window, 15 or 30 minutes, fixed expiry, closed when the laptop wakes. My control station app shows the open windows and opens them with a long press.
+- **The target enforces, not the app.** The SSH server and the encrypted token demand the key; the control station only shows and triggers. Why: [ADR 0001](docs/adr/0001-enforce-hardware-key-at-the-target.md).
+
+Known limits: the key cannot show what it approves, malware running as my own user can use an open window, and `ed25519` signatures are not quantum-safe. Next: Pi secrets with age, sudo through `pam_u2f`, `git push` approved through the control station, then a weekly security check reported through ntfy.
+
+Full design rationale (SOPS vs. Vault tradeoffs, zero-trust network enforcement, hardware keys, disaster recovery, backup strategy) → **[docs/security.md](docs/security.md)**
 
 That "no plaintext credentials" claim is enforced, not just stated: [`.github/workflows/validate.yml`](.github/workflows/validate.yml) fails any pull request that adds an unencrypted file under `secrets/`, or that carries a private key or token anywhere else in the tree. The same workflow validates every manifest and every rendered catalog chart against the Kubernetes and CRD schemas. It runs on Renovate's own pull requests too. Those are set to auto-merge patch updates, and Argo CD auto-syncs, so this check is the last place a human decision is encoded before a change reaches the running cluster.
 
@@ -209,7 +221,7 @@ In active use since June 2026 on a single node. The core platform (GitOps, zero-
 - **Backup consolidation:** three overlapping backup paths merged into one script; credentials encrypted with age before they touch the USB medium; **restore verified end-to-end** for the first time, not just assumed.
 - **Housekeeping:** journald capped (was unbounded at 10% of disk), unattended-upgrade reports moved from a non-existent MTA to ntfy, a failing `unbound-resolvconf` unit retired.
 
-**Up next:** off-site copy of the encrypted backup set (currently single-medium), re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)). Further out: remove the permanent passwordless sudo entry and move SSH, sudo and account logins to hardware security keys (see [planned hardening](docs/security.md#planned-hardening-hardware-security-keys)).
+**Up next:** off-site copy of the encrypted backup set (currently single-medium), re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)). Further out: sudo through `pam_u2f` with the hardware keys, which also ends the permanent passwordless sudo entry, and the remaining phases of the [hardware key plan](docs/security.md#next-phases).
 
 ## Running Services
 

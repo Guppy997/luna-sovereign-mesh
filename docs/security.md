@@ -56,18 +56,109 @@ Parts of this setup are built and operated with an AI coding assistant (Claude C
 - `aaron` is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host, with or without sudo. The host automation (`pi-autodeploy`, reports, heartbeat) runs as `aaron` and needs these, but it does not need sudo.
 - What limits the exposure today: SSH accepts keys only, root login is disabled ([`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf)), SSH is reachable only from the LAN and the tailnet, and every change to the cluster is visible in Git.
 
-**Next step:** remove `aaron-nopasswd`, so that `claude-sudo` is the only way to sudo without a password, and then require a hardware key for sudo (see below).
+**Next step:** remove `aaron-nopasswd`, so that `claude-sudo` is the only way to sudo without a password, and then require a hardware key for sudo (phase 4, see below).
 
-## Planned Hardening: Hardware Security Keys
+## Hardware Security Keys as the Root of Trust
 
-Planned, not implemented yet. The idea is to move the most important credentials onto FIDO2 hardware keys (YubiKey), so that a stolen laptop file or password is not enough on its own:
+Implemented on 3 and 4 December 2026. The reasoning behind the main design choice is recorded in [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md).
 
-- **SSH:** FIDO2-backed SSH keys (`ed25519-sk`) instead of key files on the laptop. Every login needs a touch on the key.
-- **sudo and `claude-sudo`:** sudo through `pam-u2f`, so opening a root window for the assistant needs the physical key, not just a shell.
-- **Accounts:** passkeys or FIDO2 as the second factor for GitHub (which Argo CD and Renovate trust) and for the Tailscale login (which decides who can add devices to the tailnet).
-- **Vaultwarden and age:** WebAuthn as the second factor for Vaultwarden, and the offline age recovery key on a YubiKey via `age-plugin-yubikey` instead of a file.
+The goal: a copied file, a stolen laptop disk or a leaked password is not enough on its own to reach the Pi or to act on GitHub. Each of these steps needs a FIDO2 hardware key that is physically present and is touched for that action.
 
-Two keys (main and backup) are planned from the start; with a single key, losing it would lock out SSH, sudo and the recovery path at the same time.
+### Two keys
+
+Two YubiKeys (FIDO2) are the root of trust, a daily key and a backup key. Everything below is enrolled on both, so losing one key locks nothing out.
+
+### SSH: only `ed25519-sk`
+
+- SSH logins use only FIDO2-backed `ed25519-sk` keys. The private key never leaves the YubiKey. The file on the laptop is only a handle and is useless without the hardware.
+- **Daily key:** needs a touch for every new connection.
+- **Backup key:** needs a touch **and** its PIN.
+- **All old key files are removed.** A key file that still worked would bypass everything else here.
+
+### The GitHub token: encrypted, one touch per call
+
+The `gh` CLI token is not stored in plaintext. It is encrypted with [age](https://github.com/FiloSottile/age) and [`age-plugin-fido2-hmac`](https://github.com/olastor/age-plugin-fido2-hmac), so only a present YubiKey can decrypt it. A small wrapper around `gh` decrypts the token anew for **each call**. Every `gh` call therefore needs a touch, including calls that an AI assistant makes on my behalf.
+
+### Knowing what a touch is for
+
+A YubiKey has no display. It blinks, but it cannot say *what* it is about to approve. To make up for part of this, the laptop shows a macOS notification for every request that names the reason, for example "SSH login" or "gh pr list". A touch nobody asked for, or one whose notification makes no sense, is a reason to stop and not to touch.
+
+### Approval windows instead of a touch for every command
+
+A touch for every single SSH command would be unusable, and it would train me to touch without thinking. Instead there are **approval windows**:
+
+- A window is one OpenSSH `ControlMaster` connection. The touch happens when it opens; later commands reuse that connection without another touch.
+- A window lasts **15 or 30 minutes** with a **fixed expiry**. Activity does not extend it.
+- **It closes when the laptop wakes from sleep.** Leaving the laptop open in the evening does not carry a window into the next morning.
+- The **control station (Leitstand)**, my own operator app, shows which windows are open and how long they have left, and can open and close them. Opening a window there takes a **long press** to confirm, so it cannot happen with a stray tap.
+
+The control station only displays and triggers. Whether a connection is allowed is decided by SSH and the YubiKey, not by the app (see below).
+
+### Why the target enforces it, not the app
+
+Two designs were compared:
+
+- **Option A:** the control station asks for the YubiKey and then grants access itself.
+- **Option B:** the target (the SSH server, the encrypted token) demands the key, and the control station only shows and starts what the target will check anyway.
+
+Option A was rejected. It would make the app a gatekeeper: a bug in it, or anything that talks to the target past it, would skip the key entirely. With option B the check sits where the access happens and holds even if the control station is broken or bypassed. Details: [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md).
+
+```mermaid
+flowchart TB
+  subgraph trust["Root of trust"]
+    yk1["YubiKey (daily)<br/>touch"]
+    yk2["YubiKey (backup)<br/>touch + PIN"]
+  end
+
+  subgraph laptop["Laptop"]
+    note["macOS notification<br/>'what is this touch for?'"]
+    leit["Control station (Leitstand)<br/>shows windows · long press to open"]
+    cm["Approval window<br/>OpenSSH ControlMaster<br/>15 / 30 min, fixed expiry<br/>closes on wake"]
+    wrap["gh wrapper<br/>decrypts per call"]
+    tok[("gh token<br/>age + fido2-hmac")]
+  end
+
+  subgraph targets["Targets: the check happens here"]
+    ssh["SSH server<br/>accepts only ed25519-sk"]
+    gh["GitHub"]
+  end
+
+  yk1 & yk2 -. "touch" .-> cm
+  yk1 & yk2 -. "touch" .-> wrap
+  note --- cm
+  note --- wrap
+  leit -- "opens / closes" --> cm
+  cm --> ssh
+  tok --> wrap --> gh
+
+  subgraph planned["Planned"]
+    p3["Phase 3: Pi secrets with age"]
+    p4["Phase 4: sudo with pam_u2f"]
+    p5["Phase 5: control station approves push"]
+    chk["Weekly security check → ntfy"]
+  end
+  ssh -.-> p4
+```
+
+### Limits
+
+What this setup does **not** protect against, stated plainly:
+
+- **The key has no display.** A touch approves whatever is asking right now. The macOS notification helps, but it comes from the same laptop it is supposed to protect against.
+- **Malware running as my own user.** It cannot copy the SSH private keys, which never leave the YubiKey, but it can wait for an open approval window and use it, or start a request at the moment I expect to touch anyway. Short windows with a fixed expiry and closing on wake reduce this; they do not prevent it.
+- **Not quantum-safe.** `ed25519` signatures, and therefore the SSH keys, would be broken by a sufficiently large quantum computer. There is no practical post-quantum option for FIDO2 SSH keys yet.
+
+### Next phases
+
+| Phase | What | State |
+|---|---|---|
+| 1 and 2 | YubiKeys, `ed25519-sk` SSH, old key files removed, encrypted `gh` token, notifications, approval windows | done (Dec 2026) |
+| 3 | Secrets on the Pi encrypted with age instead of plaintext files | planned |
+| 4 | sudo through `pam_u2f`: root needs the physical key, which ends the passwordless sudo described above | planned |
+| 5 | The control station approves `git push`, enforced on the target in the same way | planned |
+| afterwards | A weekly security check that reports its result through ntfy | planned |
+
+Still open from the original plan and not part of these phases: passkeys for the GitHub and Tailscale logins, WebAuthn for Vaultwarden, and the offline age recovery key on a YubiKey.
 
 ## Disaster Recovery
 
