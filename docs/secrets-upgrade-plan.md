@@ -14,6 +14,17 @@ Started on 4 December 2026. The decisions behind it: [ADR 0002](adr/0002-human-o
 - [ ] Pi: OpenSSH version
 - [ ] Which services support OIDC (Grafana, Argo CD, AFFiNE, Beszel; Plane to be checked)
 
+## Step 1b: Ubuntu 26.04 LTS on the Pi
+
+Fresh install instead of an in-place upgrade, using the [disaster recovery](disaster-recovery.md) path. That also proves the recovery works from scratch.
+
+- [x] `bootstrap.sh`: age 1.3.1 from the official release instead of the Ubuntu package (post-quantum keys need 1.3), SOPS 3.13.3
+- [x] Docker and Tailscale publish packages for 26.04
+- [ ] Renovate rules for the tool versions pinned in `bootstrap.sh` (needs the operator's approval, it changes the update automation)
+- [ ] Full image of the current SSD as a fallback, or a spare microSD card for a test run first
+- [ ] Things to test on 26.04: Ubuntu now ships `sudo-rs` and the Rust coreutils by default (check `claude-sudo`, `visudo` and the host scripts), and the Hailo driver must match the new kernel
+- [ ] `./bootstrap.sh` and `./restore.sh latest` on the fresh system; all Argo CD apps healthy, host services running
+
 ## Step 2: A restricted account for the AI assistant
 
 - [ ] New account on the Pi for the assistant: no sudo, not in the docker group

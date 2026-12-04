@@ -24,7 +24,7 @@ From an empty SD card or SSD to the full stack running again:
 
 ### 1. Flash the system
 
-Raspberry Pi Imager → **Ubuntu Server 24.04 LTS (64-bit)**. In the settings: hostname `raspberrypi-1`, user `aaron`, your SSH public key, no Wi-Fi (the Pi is on Ethernet; the router hands out its address). Boot and connect over the LAN: `ssh aaron@<ip>`.
+Raspberry Pi Imager → **Ubuntu Server 26.04 LTS (64-bit)**. In the settings: hostname `raspberrypi-1`, user `aaron`, your SSH public key, no Wi-Fi (the Pi is on Ethernet; the router hands out its address). Boot and connect over the LAN: `ssh aaron@<ip>`.
 
 ### 2. Clean up the tailnet first
 

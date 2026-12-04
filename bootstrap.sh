@@ -21,10 +21,12 @@ AGE_KEY="$HOME/.config/sops/age/keys.txt"
 export SOPS_AGE_KEY_FILE="$AGE_KEY"
 export KUBECONFIG="$HOME/.kube/config"
 
-# Versionen = Ist-Stand des Pi am 2026-10-24
+# Versionen fest gepinnt; Renovate schlägt neue Releases als PR vor (renovate.json, custom.regex)
 K3S_VERSION="v1.37.2+k3s1"
 # Tailscale nicht gepinnt: aktuelle stable-Version, danach Auto-Update (setup_tailscale)
-SOPS_VERSION="v3.13.1"
+SOPS_VERSION="v3.13.3"
+# age aus den Releases statt apt: Ubuntu liefert eine alte Version ohne Post-Quantum-Schlüssel (age-keygen -pq ab 1.3)
+AGE_VERSION="v1.3.1"
 YQ_VERSION="v4.54.1"
 KUBARA_VERSION="0.9.0"
 BESZEL_VERSION="0.21.0"
@@ -62,7 +64,7 @@ install_packages() {
   log "Pakete"
   sudo apt-get update -qq
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync age unbound ufw sysstat gh python3-yaml >/dev/null
+    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat gh python3-yaml >/dev/null
   ok "apt-Pakete"
 
   if ! command -v docker >/dev/null; then
@@ -92,6 +94,16 @@ install_packages() {
   [ "$(sops --version 2>/dev/null | awk 'NR==1{print $2}')" = "${SOPS_VERSION#v}" ] \
     || install_bin /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.arm64"
   ok "sops $SOPS_VERSION"
+
+  if [ "$(age --version 2>/dev/null)" != "$AGE_VERSION" ]; then
+    local agetmp
+    agetmp=$(mktemp -d)
+    curl -fsSL "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-arm64.tar.gz" \
+      | tar -xz -C "$agetmp"
+    sudo install -m 0755 "$agetmp/age/age" "$agetmp/age/age-keygen" /usr/local/bin/
+    rm -rf "$agetmp"
+  fi
+  ok "age $AGE_VERSION"
 
   [ "$(yq --version 2>/dev/null | awk '{print $NF}')" = "$YQ_VERSION" ] \
     || install_bin /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_arm64"
