@@ -85,6 +85,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [ ] Root only through SSH with the YubiKey-backed keys (`PermitRootLogin prohibit-password`, root's `authorized_keys` contains only the two `sk` keys); every root session needs a touch on the laptop. FIDO2 is not forwarded over SSH, so `pam_u2f` cannot guard a remote `sudo`
 - [ ] No sudo rights for anyone remotely; `pam_u2f` only for the local console, with a YubiKey plugged into the Pi
 - [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); root only inside an approval window that the operator opens with a touch
+- [ ] Every download in `bootstrap.sh` checked against a pinned SHA-256 before it runs or is unpacked (done for sops, age, yq, kubara and beszel-agent); the k3s and Pi-hole installers are still piped into a root shell and get the same treatment: pinned to a tagged version and checked
 - [ ] Firewall and unattended upgrades as in v1; with Docker gone, UFW also covers host-network apps (Home Assistant's port 8123 stays closed to the LAN unless a device needs it)
 
 ### W4: One runtime (ADR 0004)

@@ -25,11 +25,18 @@ export KUBECONFIG="$HOME/.kube/config"
 K3S_VERSION="v1.37.2+k3s1"
 # Tailscale nicht gepinnt: aktuelle stable-Version, danach Auto-Update (setup_tailscale)
 SOPS_VERSION="v3.13.3"
+SOPS_SHA256="53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77"
 # age aus den Releases statt apt: Ubuntu liefert eine alte Version ohne Post-Quantum-Schlüssel (age-keygen -pq ab 1.3)
 AGE_VERSION="v1.3.1"
+AGE_SHA256="c6878a324421b69e3e20b00ba17c04bc5c6dab0030cfe55bf8f68fa8d9e9093a"
 YQ_VERSION="v4.54.1"
+YQ_SHA256="189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
 KUBARA_VERSION="0.9.0"
+KUBARA_SHA256="2516d53e83bde92cea09c836a85b423fa0982dfc14224dd46a4ede49849b7253"
 BESZEL_VERSION="0.21.0"
+BESZEL_SHA256="82804205a370a790679e836c3c3d658bc804205517e1c3f676dba9fad064ade5"
+# Jede *_SHA256 gehört zur arm64-Datei ihrer Version. Bei einem Versionswechsel die Prüfsumme mitändern
+# (GitHub zeigt sie auf der Release-Seite je Datei an). Ohne passende Prüfsumme bricht der Download ab.
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
@@ -40,10 +47,17 @@ trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
 # shellcheck source=/dev/null
 codename() { (. /etc/os-release && echo "$VERSION_CODENAME"); }
 
-install_bin() {  # $1=ziel $2=url
+# Lädt $1 nach $2 und bricht ab, wenn die SHA-256 nicht $3 ist. Nichts wird vor der Prüfung ausgeführt oder entpackt.
+fetch_verified() {  # $1=url $2=datei $3=sha256
+  curl -fsSL -o "$2" "$1"
+  printf '%s  %s\n' "$3" "$2" | sha256sum -c --quiet - >/dev/null 2>&1 \
+    || { rm -f "$2"; die "Prüfsumme falsch: $1 (erwartet $3)"; }
+}
+
+install_bin() {  # $1=ziel $2=url $3=sha256
   local tmp
   tmp=$(mktemp)
-  curl -fsSL -o "$tmp" "$2"
+  fetch_verified "$2" "$tmp" "$3"
   sudo install -m 0755 "$tmp" "$1"
   rm -f "$tmp"
 }
@@ -92,27 +106,29 @@ install_packages() {
   ok "Tailscale $(tailscale version | head -1)"
 
   [ "$(sops --version 2>/dev/null | awk 'NR==1{print $2}')" = "${SOPS_VERSION#v}" ] \
-    || install_bin /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.arm64"
+    || install_bin /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.arm64" "$SOPS_SHA256"
   ok "sops $SOPS_VERSION"
 
   if [ "$(age --version 2>/dev/null)" != "$AGE_VERSION" ]; then
     local agetmp
     agetmp=$(mktemp -d)
-    curl -fsSL "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-arm64.tar.gz" \
-      | tar -xz -C "$agetmp"
+    fetch_verified "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-arm64.tar.gz" \
+      "$agetmp/age.tar.gz" "$AGE_SHA256"
+    tar -xzf "$agetmp/age.tar.gz" -C "$agetmp"
     sudo install -m 0755 "$agetmp/age/age" "$agetmp/age/age-keygen" /usr/local/bin/
     rm -rf "$agetmp"
   fi
   ok "age $AGE_VERSION"
 
   [ "$(yq --version 2>/dev/null | awk '{print $NF}')" = "$YQ_VERSION" ] \
-    || install_bin /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_arm64"
+    || install_bin /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_arm64" "$YQ_SHA256"
   ok "yq $YQ_VERSION"
 
   if [ "$(dpkg-query -W -f='${Version}' kubara 2>/dev/null)" != "$KUBARA_VERSION" ]; then
     local deb
     deb=$(mktemp --suffix=.deb)
-    curl -fsSL -o "$deb" "https://github.com/kubara-io/kubara/releases/download/v$KUBARA_VERSION/kubara_${KUBARA_VERSION}_linux_arm64.deb"
+    fetch_verified "https://github.com/kubara-io/kubara/releases/download/v$KUBARA_VERSION/kubara_${KUBARA_VERSION}_linux_arm64.deb" \
+      "$deb" "$KUBARA_SHA256"
     sudo apt-get install -y -qq "$deb" >/dev/null
     rm -f "$deb"
   fi
@@ -121,7 +137,9 @@ install_packages() {
   if [ "$(/usr/local/bin/beszel-agent -v 2>/dev/null | awk '{print $NF}')" != "$BESZEL_VERSION" ]; then
     local tmp
     tmp=$(mktemp -d)
-    curl -fsSL "https://github.com/henrygd/beszel/releases/download/v$BESZEL_VERSION/beszel-agent_linux_arm64.tar.gz" | tar -xz -C "$tmp"
+    fetch_verified "https://github.com/henrygd/beszel/releases/download/v$BESZEL_VERSION/beszel-agent_linux_arm64.tar.gz" \
+      "$tmp/beszel-agent.tar.gz" "$BESZEL_SHA256"
+    tar -xzf "$tmp/beszel-agent.tar.gz" -C "$tmp"
     sudo install -m 0755 "$tmp/beszel-agent" /usr/local/bin/beszel-agent
     rm -rf "$tmp"
   fi
