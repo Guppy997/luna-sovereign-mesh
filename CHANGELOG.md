@@ -10,6 +10,11 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Added
 
+- `docs/security.md`: hardware keys as the root of trust, as implemented on 3 and 4 December 2026 (two
+  YubiKeys, `ed25519-sk` SSH only, `gh` token encrypted with age + `age-plugin-fido2-hmac`, approval windows),
+  with its limits and the next phases. Replaces the earlier "planned hardening" section.
+- `docs/adr/0001-enforce-hardware-key-at-the-target.md`: why the target enforces the key and the control
+  station only shows and triggers.
 - `host/ssh/10-hardening.conf`: SSH with keys only and no root login is now part of the repo; `bootstrap.sh`
   installs it and checks it with `sshd -t` before reloading.
 - `docs/security.md`: how the AI assistant gets host access, including the current permanent `NOPASSWD`
