@@ -6,9 +6,12 @@ Started on 4 December 2026. The decisions behind it: [ADR 0002](adr/0002-human-o
 
 ## Step 1: Check versions (read-only)
 
-- [ ] Vaultwarden version, and that no organisation, sharing or emergency access is in use
-- [ ] SOPS and age versions on laptop and Pi: are post-quantum (`age1pq…`) recipients supported?
-- [ ] OpenSSH versions on laptop and Pi (ML-KEM key exchange from 9.9, default from 10.0)
+- [x] Vaultwarden version: 1.37.5, sign-ups already disabled; invitations still enabled (to be disabled in step 3)
+- [ ] No organisation, sharing or emergency access in use (operator checks in the web vault)
+- [x] Laptop: age 1.3.1 and SOPS 3.13.3; encrypting to and decrypting from an `age1pq…` recipient tested with a throwaway key
+- [ ] Pi: SOPS and age versions
+- [x] Laptop: OpenSSH 10.6, ML-KEM key exchange by default
+- [ ] Pi: OpenSSH version
 - [ ] Which services support OIDC (Grafana, Argo CD, AFFiNE, Beszel; Plane to be checked)
 
 ## Step 2: A restricted account for the AI assistant
