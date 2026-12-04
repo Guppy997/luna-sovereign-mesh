@@ -48,13 +48,19 @@ Decisions behind it:
 | Metrics and logs | not carried over |
 | Kubernetes secrets, age keys, tokens | **not carried over**; all replaced |
 
-## Phase 0: Keys (on the laptop, operator)
+## Phase 0: Keys (on the laptop, operator) — done 5 December 2026
 
-- [ ] 0.1 age identity on **YubiKey 1** with `age-plugin-fido2-hmac -g` (post-quantum hybrid by default)
-- [ ] 0.2 the same on **YubiKey 2**
-- [ ] 0.3 new recovery key with `age-keygen -pq`, printed, stored offline, file deleted
-- [ ] 0.4 new Pi key with `age-keygen -pq`, immediately encrypted to YubiKey 1, YubiKey 2 and the recovery key; only the ciphertext is kept
-- [ ] 0.5 **test first:** SOPS 3.13.3 with the plugin recipients; encrypting without a YubiKey present (needed for the nightly backup); decrypting with each key. Nothing is built on top until this passes.
+- [x] 0.1 age identity on **YubiKey 1** (backup key, PIN) with `age-plugin-fido2-hmac -g`, no identity file on disk
+- [x] 0.2 the same on **YubiKey 2** (daily key, touch only)
+- [x] 0.3 new recovery key with `age-keygen -pq`, on paper only; only its public recipient is kept
+- [x] 0.4 new Pi key with `age-keygen -pq`, never written in plaintext: `pi-identity.yubikeys.age` (YubiKey 1 and 2) and `pi-identity.recovery.age` (paper key)
+- [x] 0.5 tests: each YubiKey and the paper key decrypt the Pi key; encrypting to the YubiKeys needs no key present; SOPS 3.13.3 encrypts to all four recipients and decrypts with a YubiKey
+
+**Finding:** age refuses to mix post-quantum and classic recipients in one file, and it treats the `fido2-hmac` plugin recipients as classic. Their stanzas do carry an ML-KEM-768 + X25519 hybrid (same header size as `mlkem768x25519`), but plugin v0.6.0 does not tell age so. Consequences:
+
+- The Pi key is stored as two files instead of one.
+- Backups are encrypted to the Pi key and the paper key only, both native post-quantum age recipients. The YubiKeys reach the backups through the Pi key. Backups then do not depend on the plugin at all.
+- SOPS is not affected: it encrypts its data key to each recipient separately.
 
 ## Phase 1: Secure the data (assistant, with approval)
 
@@ -76,7 +82,8 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ### W2: Keys
 
 - [ ] `.sops.yaml` with four recipients: Pi, YubiKey 1, YubiKey 2, recovery key
-- [ ] `backup.sh` encrypts to the same recipients; `age-plugin-fido2-hmac` installed on the Pi if needed
+- [ ] `backup.sh` encrypts to the Pi key and the paper key (native post-quantum recipients; see the finding in Phase 0)
+- [ ] The public recipients and the two encrypted Pi key files go into the repository
 
 ### W3: Host secure from the start
 
