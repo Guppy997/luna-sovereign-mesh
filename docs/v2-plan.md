@@ -1,127 +1,163 @@
 # Luna Sovereign Mesh v2.0: Plan
 
-Started on 4 December 2026. v2.0 rebuilds the whole setup on Ubuntu 26.04 LTS with new credentials everywhere, post-quantum encryption wherever it exists today, and a rebuild that needs no manual work.
+Started on 4 December 2026. v2.0 rebuilds the whole setup on Ubuntu 26.04 LTS: new credentials everywhere, post-quantum encryption for everything secret, every app in the kubara/k3s cluster without Docker, and a rebuild that takes one command.
 
-Decisions behind it: [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md) (the target enforces the key), [ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md) (only the operator sets secrets), [ADR 0003](adr/0003-one-touch-rebuild.md) (rebuild with one touch).
+Decisions behind it:
 
-## Goals
+- [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md): the target enforces the hardware key
+- [ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md): only the operator sets secrets; Vaultwarden is the single source of truth
+- [ADR 0003](adr/0003-one-command-rebuild.md): rebuild with one command; the Pi's key is stored encrypted in the repository
+- [ADR 0004](adr/0004-one-runtime-no-docker.md): one runtime: every app runs in the cluster, Docker is removed
 
-1. **Rebuild with one touch.** A broken Pi is replaced by flashing a new SSD, plugging in a YubiKey and touching it once. Configuration comes from this repository, data from the latest backup.
-2. **Post-quantum confidentiality.** Everything that is encrypted and stored or published long-term uses hybrid ML-KEM-768 + X25519.
-3. **Secure from the first minute.** A fresh system never runs in a weaker state that gets hardened later.
-4. **Nothing old carries over.** No old secret, key, account or right reaches the new system. Only user data is restored.
-5. **The operator is the only one who knows secrets.** The AI assistant prepares structure and never sees a value.
+## What v2.0 improves over v1.0
 
-## The rebuild, as it should work
+| | v1.0 | v2.0 |
+|---|---|---|
+| Deployment | GitOps for the cluster, scripts and Docker Compose for host apps | One path: everything through Git and Argo CD |
+| Container runtimes | containerd (k3s) and Docker | containerd only |
+| Root through the back door | the operator account is in the `docker` group | no `docker` group exists |
+| Images of own apps | built on the Pi | built in CI, pinned, pulled from a private registry |
+| Secrets in plaintext on the Pi | Tailscale keys of the sidecars, Renovate token, Git credentials | none of these exist any more |
+| Encryption of secrets and backups | age X25519 | age ML-KEM-768 + X25519 (post-quantum hybrid) |
+| sudo | passwordless entry | only with a YubiKey (`pam_u2f`) |
+| AI assistant on the Pi | same account as the operator, can read every secret | own account, read-only role without Secrets, no Docker, no sudo |
+| Secrets | created in several places | set only by the operator, vault is the single source of truth |
+| Rebuild | several manual steps | flash, one command on the laptop, touch |
+| Rebuild tested | once, by hand | in a VM on the laptop, every three months |
 
-1. Flash Ubuntu 26.04 LTS onto the SSD with Raspberry Pi Imager, plus the cloud-init file from this repository.
-2. First boot: cloud-init clones the repository and starts `bootstrap.sh`.
-3. `bootstrap.sh` waits for a YubiKey. One touch decrypts the Pi's own age identity, which is stored in the repository, encrypted to the operator's YubiKeys and the paper recovery key.
-4. From then on the Pi decrypts everything else itself: environment file, Tailscale credentials, cluster secrets.
-5. Host, Tailscale, k3s, Argo CD and all apps come up; `restore.sh` restores the latest backup.
-6. A push notification reports the result.
+## Principles
 
-## What happens to which data
+- **The operator alone sees and sets secrets.** The AI assistant prepares files with placeholders and never runs a command that prints a secret.
+- **Every change goes through a pull request into `v2`.** The operator merges. `main` stays on v1 until the switch.
+- **The old Pi keeps running until v2.0 has passed the rebuild test.**
+- **Both YubiKeys are enrolled everywhere:** SSH, sudo, age, Vaultwarden, Pocket ID. One key is enough to get in.
+- **Secret means encrypted, everything else stays plain.** Hostnames, tailnet name, ports and user names are not secrets; they are collected in one configuration file for the scripts, unencrypted.
+
+## Data
 
 | Data | v2.0 |
 |---|---|
-| Vaultwarden | restored; afterwards new master password and YubiKeys |
+| Vaultwarden | new master password and YubiKeys on the **old** Pi first, then restored; `rsa_key.pem` is not restored, so every old session ends |
 | AFFiNE (database, files) | restored |
 | Plane (database, uploads) | restored |
-| Lern-PWA, Fitness-PWA, Ausrichtung | restored |
-| Beaver Habits | **removed**; a final archive is kept in the backup |
-| Home Assistant | **fresh**, set up later |
-| Pi-hole | fresh, from the configuration in this repository |
+| Lern-PWA, Fitness-PWA, Ausrichtung | restored into volumes in the cluster |
+| Pocket ID | new; part of the backup from then on |
+| Beaver Habits | **removed**; a final archive is kept |
+| Home Assistant | **fresh**, in the cluster |
+| Pi-hole | fresh from the configuration in this repository; stays on the host, without Docker |
 | Metrics and logs | not carried over |
 | Kubernetes secrets, age keys, tokens | **not carried over**; all replaced |
 
-## Workstreams
+## Phase 0: Keys (on the laptop, operator)
 
-### W1: Clean up the public repository
+- [ ] 0.1 age identity on **YubiKey 1** with `age-plugin-fido2-hmac -g` (post-quantum hybrid by default)
+- [ ] 0.2 the same on **YubiKey 2**
+- [ ] 0.3 new recovery key with `age-keygen -pq`, printed, stored offline, file deleted
+- [ ] 0.4 new Pi key with `age-keygen -pq`, immediately encrypted to YubiKey 1, YubiKey 2 and the recovery key; only the ciphertext is kept
+- [ ] 0.5 **test first:** SOPS 3.13.3 with the plugin recipients; encrypting without a YubiKey present (needed for the nightly backup); decrypting with each key. Nothing is built on top until this passes.
 
-- [ ] One environment file for everything site-specific (hostnames, tailnet name, user name, ports, domains), SOPS-encrypted; manifests and scripts read from it
-- [ ] Remove the site-specific values from manifests, scripts and docs
-- [ ] CI check that fails when a hostname, tailnet name or IP address appears in plaintext
-- [ ] Remove Beaver Habits; drop unused leftovers
+## Phase 1: Secure the data (assistant, with approval)
 
-### W2: Post-quantum keys
+- [ ] 1.1 Folder `v2-migration` on the backup stick: the archives to keep, decrypted with the old key and re-encrypted to the new recipients in one stream, no plaintext on disk
+- [ ] 1.2 Check that each archive opens with YubiKey 1 and with YubiKey 2
+- [ ] 1.3 Encrypted copy on the laptop (about 335 MB)
+- [ ] 1.4 The backup cleanup never touches the folder
 
-- [ ] Operator recipients: `age-plugin-fido2-hmac` (v0.6+, ML-KEM-768 + X25519 by default) on **both** YubiKeys
-- [ ] Recovery key: `age-keygen -pq`, printed and stored offline only
-- [ ] Pi identity: `age-keygen -pq`, stored in the repository encrypted to the operator recipients and the recovery key
-- [ ] `.sops.yaml`: every file encrypted to Pi, both YubiKeys and recovery key
-- [ ] Check that SOPS handles the `fido2-hmac` plugin recipients; fallback: a post-quantum operator identity wrapped by the plugin
-- [ ] Backups encrypted to the same recipients
+## Phase 2: Rebuild the repository (one pull request per workstream into `v2`)
 
-### W3: Host secure by default
+### W1: Clean up
 
-- [ ] Ubuntu 26.04 LTS; test `sudo-rs`, the Rust coreutils and every host script
-- [ ] SSH: only `sk-ssh-ed25519` keys, ML-KEM key exchange only, no passwords, no root
-- [ ] sudo only with a YubiKey (`pam_u2f`), no passwordless sudo entry
-- [ ] Separate account for the AI assistant: no sudo, no docker group, a Kubernetes role without access to Secrets; more only in a time-limited approval window
-- [ ] Move the PWAs from Docker Compose into the cluster, so the host needs no Docker at all if possible
-- [ ] Firewall and unattended upgrades as before
+- [ ] One plain configuration file for the site values used by the scripts
+- [ ] Remove Beaver Habits and leftovers
+- [ ] Renovate rules for the tool versions in `bootstrap.sh`
 
-### W4: Rebuild with one touch
+### W2: Keys
 
-- [ ] cloud-init file that clones the repository and starts the bootstrap
-- [ ] `bootstrap.sh` in stages: wait for the YubiKey, unlock the Pi identity, then everything else unattended
-- [ ] Tailscale login with an OAuth client stored in SOPS (auth keys expire after at most 90 days)
-- [ ] Everything that is set up by hand today goes into the bootstrap: Hailo driver, `tailscale serve` map, Home Assistant base configuration
-- [ ] `restore.sh latest` without questions; notification when done
-- [ ] Rebuild test every three months on a spare microSD card
+- [ ] `.sops.yaml` with four recipients: Pi, YubiKey 1, YubiKey 2, recovery key
+- [ ] `backup.sh` encrypts to the same recipients; `age-plugin-fido2-hmac` installed on the Pi if needed
 
-### W5: Identity and vault
+### W3: Host secure from the start
 
-- [ ] Vaultwarden: new master password, FIDO2 on both YubiKeys, no organisations or sharing, invitations off, admin page off
-- [ ] Pocket ID with passkeys on both YubiKeys; OIDC for every service that supports it; a break-glass admin per service, password in the vault
-- [ ] The operator sets every new secret (ADR 0002)
-- [ ] Wrapper for the Bitwarden CLI that unlocks only with a touch
+- [ ] Ubuntu 26.04 LTS; `sudo-rs` and the Rust coreutils tested with every script
+- [ ] SSH: only `sk-ssh-ed25519` keys; key exchange only `mlkem768x25519-sha256` and `sntrup761x25519-sha512` (both post-quantum hybrid); no passwords, no root login
+- [ ] sudo only with a YubiKey (`pam_u2f`); no passwordless entry
+- [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); more only in a time-limited approval window
+- [ ] Firewall and unattended upgrades as in v1
 
-### W6: GitHub and Tailscale
+### W4: One runtime (ADR 0004)
 
-- [ ] `main` protected: pull requests only, CI must pass
-- [ ] Commits signed with the YubiKey (SSH signature, `ed25519-sk`)
-- [ ] Secret scanning with push protection
-- [ ] Argo CD reads the repository with a fine-grained, read-only token that expires
-- [ ] Tailscale ACLs as a file in this repository
-- [ ] Tailnet Lock; to be checked how it works with OAuth-created auth keys during an unattended rebuild
+- [ ] Lern-PWA, Fitness-PWA and Ausrichtung as apps in the cluster, data on volumes, reached through `tailscale serve`
+- [ ] GitHub Actions in the app repositories build pinned images into a private GitHub registry; the cluster pulls with a read-only token from SOPS
+- [ ] luna-pwa and luna-adapter from the registry instead of local builds
+- [ ] Home Assistant in the cluster with host networking
+- [ ] Renovate as the GitHub app instead of a container with a token on the Pi
+- [ ] Remove `pi-autodeploy`, Docker and everything that installed or used them
 
-### W7: Backups
+### W5: Rebuild with one command (ADR 0003)
 
-- [ ] Backup stick in the Pi as before, encrypted to the post-quantum recipients
-- [ ] Second copy on an external drive kept elsewhere (archives stay below 4 GB, so FAT32 works)
-- [ ] Restore verified as part of every rebuild test
+- [ ] cloud-init file: first boot installs SSH with the YubiKey keys and waits
+- [ ] One command on the laptop: decrypts the Pi key with a YubiKey (PIN if needed), sends it over SSH and starts the bootstrap as root
+- [ ] Tailscale login with an OAuth client from SOPS
+- [ ] Hailo driver, `tailscale serve` map and Home Assistant base configuration in the bootstrap
+- [ ] `restore.sh` waits per app until database and volume are ready, then restores without questions
+- [ ] Push notification when everything is up
 
-### W8: Release
+### W6: Identity and vault
 
-- [ ] Tag the current state as `v1.0.0`
-- [ ] Work on the `v2` branch, one pull request per workstream
-- [ ] Migration guide from v1, changelog, release `v2.0.0`
+- [ ] Vaultwarden: invitations off, admin page off, no organisations or sharing
+- [ ] Pocket ID with passkeys on both YubiKeys; OIDC for Grafana, Argo CD, AFFiNE, Beszel and, if supported, Plane; a break-glass admin per service, password in the vault
+- [ ] Bitwarden CLI wrapper that unlocks only with a touch
 
-## Migration from v1
+### W7: GitHub and backups
 
-**A. Prepare while the old Pi keeps running**
+- [ ] Argo CD reads the public repository without a token; no Git credentials on the Pi; private app repositories through read-only deploy keys
+- [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
+- [ ] Pocket ID in backup and restore
 
-1. Vaultwarden on the old Pi: new master password and YubiKeys (W5).
-2. New keys on the laptop (W2).
-3. The operator generates every new secret in Vaultwarden and enters it into the SOPS files encrypted to the new keys.
-4. W1, W3 and W4 merged on `v2`; rebuild tested on a microSD card.
-5. Final backup of the data to keep; copy to the external drive.
+### W8: Documentation
 
-**B. Switch**
+- [ ] Disaster recovery, security design and README for v2.0
+- [ ] Migration guide from v1, changelog
 
-1. Flash the SSD, plug in the YubiKey, touch once (the rebuild above).
-2. Check every service; set up Pocket ID and OIDC.
+## Phase 3: New secrets (operator)
 
-**C. Close**
+- [ ] 3.1 Vaultwarden on the **old** Pi: new master password, YubiKey 1 and YubiKey 2 as second factor
+- [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for
+- [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
+- [ ] 3.4 New tokens: registry read token, Tailscale OAuth client, deploy keys; the assistant names the exact settings
 
-1. Revoke old tokens at GitHub, Tailscale and Docker; remove old devices from the tailnet.
-2. Delete the old age keys.
-3. Release `v2.0.0`.
+## Phase 4: Rebuild test in a VM on the laptop
+
+- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file
+- [ ] 4.2 Rebuild with one command; restore from the copy on the laptop
+- [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, sudo asks for the YubiKey, old passwords do not work
+- [ ] 4.4 Fix, repeat; afterwards delete the VM and its data
+
+## Phase 5: Switch
+
+- [ ] 5.1 Final backup and final re-encryption into `v2-migration`
+- [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
+- [ ] 5.3 Check what the VM could not: Hailo, backup stick, network
+- [ ] 5.4 Pocket ID: passkeys on both YubiKeys
+- [ ] 5.5 Home Assistant is ready to be set up
+
+**Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.
+
+## Phase 6: Close
+
+- [ ] 6.1 Revoke old tokens (GitHub, Tailscale, Docker Hub) and remove the old devices from the tailnet
+- [ ] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey
+- [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`
+- [ ] 6.4 After two stable weeks: delete `v2-migration` and the copy on the laptop; retire the old recovery key
+- [ ] 6.5 Weekly security check through ntfy; rebuild test in a VM every three months
+
+## Not in v2.0
+
+- **Tailnet Lock:** every new node would have to be signed by an existing one, which conflicts with the rebuild goal. It protects mainly against a compromised Tailscale coordination server; to be considered later.
+- **Encrypting non-secret site values:** Argo CD reads manifests straight from Git, the values are in the history anyway, and they are useless without access to the tailnet.
 
 ## Limits that stay
 
 - **Tailscale/WireGuard** uses Curve25519 for its key exchange and offers no post-quantum option yet.
-- **Signatures** (SSH keys, YubiKey, passkeys, GitHub) are not post-quantum. A recorded signature cannot be reused later, so this matters only once a quantum computer exists, and then the keys are replaced.
+- **Signatures** (SSH keys, YubiKey, passkeys, GitHub) are not post-quantum. A recorded signature cannot be reused later, so this matters only once a quantum computer exists; then the keys are replaced.
 - The limits of [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md) remain: the key has no display, and malware running as the operator can use an open approval window.
