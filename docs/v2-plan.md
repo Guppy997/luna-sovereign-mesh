@@ -81,7 +81,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ### W3: Host secure from the start
 
 - [ ] Ubuntu 26.04 LTS; `sudo-rs` and the Rust coreutils tested with every script
-- [ ] SSH: only `sk-ssh-ed25519` keys; key exchange only `mlkem768x25519-sha256` and `sntrup761x25519-sha512` (both post-quantum hybrid); no passwords, no root login
+- [ ] SSH: only `sk-ssh-ed25519` keys; key exchange only `mlkem768x25519-sha256` and `sntrup761x25519-sha512` (both post-quantum hybrid); no passwords
 - [ ] Root only through SSH with the YubiKey-backed keys (`PermitRootLogin prohibit-password`, root's `authorized_keys` contains only the two `sk` keys); every root session needs a touch on the laptop. FIDO2 is not forwarded over SSH, so `pam_u2f` cannot guard a remote `sudo`
 - [ ] No sudo rights for anyone remotely; `pam_u2f` only for the local console, with a YubiKey plugged into the Pi
 - [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); root only inside an approval window that the operator opens with a touch
@@ -133,7 +133,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi
 - [ ] 4.2 Rebuild with one command; restore from the copy on the laptop
-- [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, sudo asks for the YubiKey, old passwords do not work
+- [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, root over SSH needs a YubiKey touch, remote `sudo` is refused, old passwords do not work
 - [ ] 4.4 Fix, repeat; afterwards delete the VM, its data and its node in the tailnet
 
 ## Phase 5: Switch
