@@ -19,7 +19,7 @@ Decisions behind it:
 | Images of own apps | built on the Pi | built in CI, pinned, pulled from a private registry |
 | Secrets in plaintext on the Pi | Tailscale keys of the sidecars, Renovate token, Git credentials | none of these exist any more |
 | Encryption of secrets and backups | age X25519 | age ML-KEM-768 + X25519 (post-quantum hybrid) |
-| sudo | passwordless entry | only with a YubiKey (`pam_u2f`) |
+| Root | passwordless sudo entry | only through SSH with a YubiKey (touch on the laptop); no remote sudo |
 | AI assistant on the Pi | same account as the operator, can read every secret | own account, read-only role without Secrets, no Docker, no sudo |
 | Secrets | created in several places | set only by the operator, vault is the single source of truth |
 | Rebuild | several manual steps | flash, one command on the laptop, touch |
@@ -30,7 +30,7 @@ Decisions behind it:
 - **The operator alone sees and sets secrets.** The AI assistant prepares files with placeholders and never runs a command that prints a secret.
 - **Every change goes through a pull request into `v2`.** The operator merges. `main` stays on v1 until the switch.
 - **The old Pi keeps running until v2.0 has passed the rebuild test.**
-- **Both YubiKeys are enrolled everywhere:** SSH, sudo, age, Vaultwarden, Pocket ID. One key is enough to get in.
+- **Both YubiKeys are enrolled everywhere:** SSH, root, age, Vaultwarden, Pocket ID. One key is enough to get in.
 - **Secret means encrypted, everything else stays plain.** Hostnames, tailnet name, ports and user names are not secrets; they are collected in one configuration file for the scripts, unencrypted.
 
 ## Data
@@ -58,6 +58,8 @@ Decisions behind it:
 
 ## Phase 1: Secure the data (assistant, with approval)
 
+Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so the copy already holds the new state.
+
 - [ ] 1.1 Folder `v2-migration` on the backup stick: the archives to keep, decrypted with the old key and re-encrypted to the new recipients in one stream, no plaintext on disk
 - [ ] 1.2 Check that each archive opens with YubiKey 1 and with YubiKey 2
 - [ ] 1.3 Encrypted copy on the laptop (about 335 MB)
@@ -80,9 +82,10 @@ Decisions behind it:
 
 - [ ] Ubuntu 26.04 LTS; `sudo-rs` and the Rust coreutils tested with every script
 - [ ] SSH: only `sk-ssh-ed25519` keys; key exchange only `mlkem768x25519-sha256` and `sntrup761x25519-sha512` (both post-quantum hybrid); no passwords, no root login
-- [ ] sudo only with a YubiKey (`pam_u2f`); no passwordless entry
-- [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); more only in a time-limited approval window
-- [ ] Firewall and unattended upgrades as in v1
+- [ ] Root only through SSH with the YubiKey-backed keys (`PermitRootLogin prohibit-password`, root's `authorized_keys` contains only the two `sk` keys); every root session needs a touch on the laptop. FIDO2 is not forwarded over SSH, so `pam_u2f` cannot guard a remote `sudo`
+- [ ] No sudo rights for anyone remotely; `pam_u2f` only for the local console, with a YubiKey plugged into the Pi
+- [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); root only inside an approval window that the operator opens with a touch
+- [ ] Firewall and unattended upgrades as in v1; with Docker gone, UFW also covers host-network apps (Home Assistant's port 8123 stays closed to the LAN unless a device needs it)
 
 ### W4: One runtime (ADR 0004)
 
@@ -95,8 +98,8 @@ Decisions behind it:
 
 ### W5: Rebuild with one command (ADR 0003)
 
-- [ ] cloud-init file: first boot installs SSH with the YubiKey keys and waits
-- [ ] One command on the laptop: decrypts the Pi key with a YubiKey (PIN if needed), sends it over SSH and starts the bootstrap as root
+- [ ] cloud-init file: first boot sets up SSH with the YubiKey keys for root and the operator, and waits
+- [ ] One command on the laptop: decrypts the Pi key with a YubiKey (PIN if needed), connects as root, stores the key and starts the bootstrap
 - [ ] Tailscale login with an OAuth client from SOPS
 - [ ] Hailo driver, `tailscale serve` map and Home Assistant base configuration in the bootstrap
 - [ ] `restore.sh` waits per app until database and volume are ready, then restores without questions
@@ -110,7 +113,7 @@ Decisions behind it:
 
 ### W7: GitHub and backups
 
-- [ ] Argo CD reads the public repository without a token; no Git credentials on the Pi; private app repositories through read-only deploy keys
+- [ ] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories
 - [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
 - [ ] Pocket ID in backup and restore
 
@@ -121,17 +124,17 @@ Decisions behind it:
 
 ## Phase 3: New secrets (operator)
 
-- [ ] 3.1 Vaultwarden on the **old** Pi: new master password, YubiKey 1 and YubiKey 2 as second factor
+- [ ] 3.1 Vaultwarden on the **old** Pi: new master password, YubiKey 1 and YubiKey 2 as second factor. Done **before Phase 1**
 - [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for
 - [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
-- [ ] 3.4 New tokens: registry read token, Tailscale OAuth client, deploy keys; the assistant names the exact settings
+- [ ] 3.4 New tokens: registry read token, Tailscale OAuth client; the assistant names the exact settings
 
 ## Phase 4: Rebuild test in a VM on the laptop
 
-- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file
+- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi
 - [ ] 4.2 Rebuild with one command; restore from the copy on the laptop
 - [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, sudo asks for the YubiKey, old passwords do not work
-- [ ] 4.4 Fix, repeat; afterwards delete the VM and its data
+- [ ] 4.4 Fix, repeat; afterwards delete the VM, its data and its node in the tailnet
 
 ## Phase 5: Switch
 
