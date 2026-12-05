@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Prüft vom Laptop im Heimnetz, welche TCP-Ports des Pi aus dem LAN antworten.
 
-Erwartet sind nur SSH (22) und DNS (53), siehe host/ufw.sh. Jeder andere offene
-Port ist ein Fehler (Exit-Code 1). Gedacht für den VM-Test (Phase 4), nach der
-Umstellung (Phase 5) und die wöchentliche Sicherheitsprüfung.
+Erwartet sind genau SSH (22) und DNS (53), siehe host/ufw.sh. Jeder andere offene
+Port ist ein Fehler (Exit-Code 1), ebenso wenn 22 oder 53 nicht antworten: dann
+stimmt die Adresse nicht oder ein Dienst ist ausgefallen, und nichts wurde geprüft.
+Gedacht für den VM-Test (Phase 4), nach der Umstellung (Phase 5) und die
+wöchentliche Sicherheitsprüfung.
 
     scripts/check-lan-exposure.py <LAN-Adresse des Pi>
 
@@ -58,12 +60,18 @@ def main() -> int:
     print(f"{len(PORTS)} Ports geprüft, offen: {', '.join(map(str, sorted(open_ports))) or 'keiner'}")
     unexpected = open_ports - EXPECTED_OPEN
     missing = EXPECTED_OPEN - open_ports
+    status = 0
     if missing:
-        print(f"Hinweis: erwartet offen, aber zu: {', '.join(map(str, sorted(missing)))}")
+        # Sonst wäre eine falsche oder tote Adresse "grün": dann antwortet gar nichts.
+        print(f"FEHLER: erwartet offen, aber zu: {', '.join(map(str, sorted(missing)))} "
+              f"(falsche Adresse, Pi aus, oder SSH/Pi-hole ausgefallen)", file=sys.stderr)
+        status = 1
     if unexpected:
         print(f"FEHLER: aus dem LAN erreichbar, obwohl nur 22 und 53 erlaubt sind: "
               f"{', '.join(map(str, sorted(unexpected)))}", file=sys.stderr)
-        return 1
+        status = 1
+    if status:
+        return status
     print("ok: aus dem LAN nur SSH und DNS")
     return 0
 
