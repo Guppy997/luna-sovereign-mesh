@@ -72,6 +72,8 @@ history and in the [incident postmortems](docs/incidents/).
 - The AI assistant gets its own account `claude` (`host/claude-account.sh`): no password, no sudo, SSH only
   with the YubiKey-backed keys and `restrict`. In Kubernetes it reads state through `claude-readonly`
   (`clusters/dev/apps/ai-access/`), without logs, Secrets, `exec` or changes; logs need a root session.
+- `host/ufw.sh` reads the LAN range from `config/site.env`, so a test VM in another network works. New
+  `scripts/check-lan-exposure.py` checks from the laptop that only SSH and DNS answer from the LAN.
 - `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the
   Pi-hole install script (v6.6) are pinned and checked against SHA-256 first. The check compares the hash
   directly, so a malformed pinned value fails instead of passing with a warning.
