@@ -192,6 +192,40 @@ kubectl -n vaultwarden rollout status deploy/vaultwarden   # Argo CD has removed
 kubectl -n vaultwarden delete secret vaultwarden-admin-once
 ```
 
+## The vault from the terminal
+
+[`scripts/laptop/vw`](../scripts/laptop/vw) wraps the Bitwarden CLI (`bw`) for the laptop. Every call asks for the master password in the terminal, unlocks for that one command and locks again; no session stays open.
+
+| Command | Effect |
+|---|---|
+| `vw pw <item>` | password to the clipboard; cleared after 30 seconds if it is still there |
+| `vw user <item>` | username to the clipboard |
+| `vw show <item>` | password in the terminal, refused into a pipe or file |
+| `vw sync` | reload the vault from the server |
+
+The master password is not stored anywhere, not even encrypted for a YubiKey ([ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md): knowledge plus possession). The YubiKey guards the login, not the unlock: once `bw` is logged in, it keeps an encrypted copy of the vault on the laptop, and only the master password opens it. A master password stored for a touch-only YubiKey would make laptop plus key enough for the whole vault.
+
+Without a terminal `vw` stops before it asks. Commands the AI assistant runs have none, so it cannot use `vw`; in addition, Claude Code refuses `bw`, `vw` and `pbpaste` for the assistant (`permissions.deny` in `~/.claude/settings.json`). The master password reaches `bw` only through an environment variable of that one process (`--passwordenv`), never as an argument that `ps` would show.
+
+### Setting it up (once, yourself)
+
+```bash
+brew install bitwarden-cli
+bw config server https://<pi>.<tailnet>.ts.net:10006
+bw login --apikey                       # client_id and client_secret, typed at the prompt
+install -m 0555 scripts/laptop/vw ~/.local/bin/vw
+```
+
+The CLI cannot do FIDO2 as the second factor, so it logs in with the personal API key (web vault → Settings → Security → Keys → View API key). The key lets the CLI download the encrypted vault, not open it. Type it at the prompt, do not store it in a file; if the laptop is lost, rotate it there, which also ends the CLI's login.
+
+`vw` is installed as a copy, not as a link into the repository: a link would run whatever is in the working tree, including a change nobody has reviewed. After a change, review the diff and install again.
+
+### Limits
+
+- Same user: malware running as the operator could replace `~/.local/bin/vw` or read the clipboard during the 30 seconds. A stored master password would be worse: that malware would then need nothing more.
+- Universal Clipboard sends the clipboard to nearby Apple devices of the same account, and clipboard managers keep a history. For passwords, turn Handoff off or exclude the terminal in the clipboard manager.
+- The master password itself lives in your head, in Apple Passwords and on the emergency sheet; never in Vaultwarden alone, which runs on the Pi it would be needed to rebuild.
+
 ## Pocket ID
 
 [Pocket ID](https://github.com/pocket-id/pocket-id) is the login for the web services: passkeys only, no passwords, on both YubiKeys. It runs on its own Tailscale node `id.<tailnet>.ts.net` (`clusters/dev/apps/pocket-id`). The passkeys are bound to that address, which does not depend on the Pi's name, so they survive every rebuild.

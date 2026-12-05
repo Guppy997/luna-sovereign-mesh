@@ -105,6 +105,8 @@ history and in the [incident postmortems](docs/incidents/).
   (older than v2) as "start empty" instead of a failure.
 - AFFiNE and Beszel can log in through Pocket ID: setup steps in `docs/security.md` (client IDs, callback URLs,
   AFFiNE's `allowPrivateNetwork` for the tailnet issuer). Both keep the settings in their own database.
+- `scripts/laptop/vw`: the Bitwarden CLI without a stored session. It asks for the master password in the
+  terminal on every call, locks again at once and puts passwords on the clipboard for 30 seconds.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
