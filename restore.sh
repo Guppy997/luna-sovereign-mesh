@@ -194,6 +194,17 @@ restore_pvc() {  # $1=ns $2=pvc $3=archiv
   ok "PVC $1/$2 aus $3 (Besitzer $o)"
 }
 
+# Vaultwarden signiert Anmelde-Tokens mit rsa_key.pem (ältere Versionen: auch
+# rsa_key.pub.pem, rsa_key.der, rsa_key.pub.der). Ohne ihn erzeugt es beim Start
+# ein neues Paar, und jede alte Sitzung endet: Nach einem Restore (Neuaufbau oder
+# Vorfall) meldet man sich überall neu an (docs/v2-plan.md, Datentabelle).
+drop_vaultwarden_key() {
+  local p n
+  p=$(pvc_path vaultwarden vaultwarden-data) || die "PVC vaultwarden/vaultwarden-data nicht gefunden"
+  n=$(find "$p" -maxdepth 1 -name 'rsa_key*' -print -delete | wc -l | tr -d ' ')
+  ok "Vaultwarden: $n Schlüsseldatei(en) gelöscht, neues Paar beim Start, alte Sitzungen enden"
+}
+
 # ── Teile ────────────────────────────────────────────────────────────────────
 # Je Namespace: Argo anhalten, Apps runter, DB/PVCs ersetzen, Apps hoch, Argo weiter.
 part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5=pg-user/db $6=sql-archiv  dann Paare pvc archiv
@@ -210,6 +221,7 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
     plan "Argo-App luna-sovereign-mesh-$app anhalten, in $app alles außer /$keep/ auf 0 skalieren"
     if [ -n "$sql" ]; then plan "Datenbank $pgdb neu anlegen und aus $sql füllen"; fi
     for ((i = 0; i < ${#args[@]}; i += 2)); do plan "PVC $app/${args[i]} leeren und aus ${args[i+1]} füllen"; done
+    if [ "$app" = vaultwarden ]; then plan "rsa_key* löschen: neues Schlüsselpaar, alle alten Sitzungen enden"; fi
     plan "wieder hochskalieren, Argo-App fortsetzen"
     return
   fi
@@ -220,6 +232,8 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
   scale_down "$app" "$keep"
   if [ -n "$sql" ]; then restore_pg "$app" "$pgpod" "$pgc" "$pgdb" "$sql"; fi
   for ((i = 0; i < ${#args[@]}; i += 2)); do restore_pvc "$app" "${args[i]}" "${args[i+1]}"; done
+  # vor dem Hochfahren, sonst lädt Vaultwarden den alten Schlüssel
+  if [ "$app" = vaultwarden ]; then drop_vaultwarden_key; fi
   scale_up "$app"
   argo_resume "$app"
   trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
