@@ -178,6 +178,9 @@ backup_pwa() {  # $1=name (Namespace, Archiv) $2=db-dateiname
 backup_pwa lern-pwa lern.sqlite
 backup_pwa fitness-pwa fitness.sqlite
 backup_pwa ausrichtung ausrichtung.sqlite
+# Pocket ID: gleiche Form (SQLite + Uploads auf pocket-id-data). Lesbar nur mit dem
+# ENCRYPTION_KEY aus SOPS, der deshalb nie ohne Rotation geändert wird.
+backup_pwa pocket-id pocket-id.db
 
 log "Home Assistant Config (verschlüsselt)..."
 if ha=$(pvc_path homeassistant homeassistant-config); then

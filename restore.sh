@@ -6,7 +6,7 @@
 #   ./restore.sh latest --dry-run            nur prüfen und anzeigen, schreibt nichts
 #   ./restore.sh latest pihole pwas          nur einzelne Teile
 #
-# Teile: affine plane vaultwarden pwas homeassistant pihole (Standard: alle)
+# Teile: affine plane vaultwarden pocket-id pwas homeassistant pihole (Standard: alle)
 #
 # Als root ausführen (wie bootstrap.sh). Schlüssel: der Pi-Schlüssel
 # (/root/.config/sops/age/keys.txt) oder, per AGE_IDENTITY=<datei>, der Recovery-Key.
@@ -32,7 +32,7 @@ BACKUP_ROOT=${BACKUP_ROOT:-/mnt/backup}
 K3S_STORAGE=/var/lib/rancher/k3s/storage
 IDENTITY=${AGE_IDENTITY:-/root/.config/sops/age/keys.txt}
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-ALL_PARTS=(affine plane vaultwarden pwas homeassistant pihole)
+ALL_PARTS=(affine plane vaultwarden pocket-id pwas homeassistant pihole)
 WAIT_MIN=${RESTORE_WAIT_MIN:-15}
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -50,7 +50,7 @@ PARTS=()
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
-    affine|plane|vaultwarden|pwas|homeassistant|pihole) PARTS+=("$a") ;;
+    affine|plane|vaultwarden|pocket-id|pwas|homeassistant|pihole) PARTS+=("$a") ;;
     *) die "Unbekannter Teil: $a (erlaubt: ${ALL_PARTS[*]})" ;;
   esac
 done
@@ -303,6 +303,8 @@ part() {
     plane)        part_k8s plane 'postgresql|redis|rabbitmq|valkey' postgresql-0 postgresql plane plane-postgres.sql.age \
                     minio-data minio-data.tar.age ;;
     vaultwarden)  part_k8s vaultwarden '^$' '' '' '' '' vaultwarden-data vaultwarden-data.tar.age ;;
+    # Benutzer, Passkeys, OIDC-Clients; passt nur zum ENCRYPTION_KEY aus SOPS
+    pocket-id)    part_k8s pocket-id '^$' '' '' '' '' pocket-id-data pocket-id.tar.age ;;
     pwas)         part_pwas ;;
     homeassistant) part_homeassistant ;;
     pihole)       part_pihole ;;
