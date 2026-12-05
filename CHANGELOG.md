@@ -72,6 +72,11 @@ history and in the [incident postmortems](docs/incidents/).
 - The AI assistant gets its own account `claude` (`host/claude-account.sh`): no password, no sudo, SSH only
   with the YubiKey-backed keys and `restrict`. In Kubernetes it reads state through `claude-readonly`
   (`clusters/dev/apps/ai-access/`), without logs, Secrets, `exec` or changes; logs need a root session.
+- Lern-PWA, Fitness-PWA and Ausrichtung run in the cluster (`clusters/dev/apps/<app>/`) instead of Docker
+  Compose: images from the GitHub registry pinned by digest, SQLite on a volume, own Tailscale node per app.
+  All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
+  expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
+  through their in-cluster services.
 - `host/ufw.sh` reads the LAN range from `config/site.env`, so a test VM in another network works. New
   `scripts/check-lan-exposure.py` checks from the laptop that only SSH and DNS answer from the LAN.
 - `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the

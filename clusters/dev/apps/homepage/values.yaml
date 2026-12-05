@@ -164,17 +164,17 @@ config:
             href: https://lern-pwa.tailddc8f7.ts.net
             description: Fokus-Timer & Lernprojekte
             icon: si-pwa-#5a0fc8
-            siteMonitor: https://lern-pwa.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.lern-pwa.svc.cluster.local:8080/api/health
         - Fitness-Tracker:
             href: https://fitness-pwa.tailddc8f7.ts.net
             description: Tägliche Einheit & Gym-Rotation
             icon: mdi-dumbbell-#10b981
-            siteMonitor: https://fitness-pwa.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.fitness-pwa.svc.cluster.local:8080/api/health
         - Ausrichtung:
             href: https://ausrichtung.tailddc8f7.ts.net
             description: Persönliche Reflexion
             icon: mdi-compass-outline-#d97706
-            siteMonitor: https://ausrichtung.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.ausrichtung.svc.cluster.local:8080/api/health
         - Home Assistant:
             href: https://raspberrypi-1.tailddc8f7.ts.net:10010
             description: Smart Home Steuerung
