@@ -100,6 +100,9 @@ history and in the [incident postmortems](docs/incidents/).
   and Tailscale logs in as an ephemeral node.
 - Pocket ID (passkey-only OIDC provider) as an app in the cluster, on its own Tailscale node `id`, with backup and
   restore. Its `ENCRYPTION_KEY` is a SOPS placeholder until Phase 3.
+- Grafana and Argo CD log in through Pocket ID (group `luna-admins`); the local admin stays as break-glass. The
+  client secrets are SOPS placeholders until Pocket ID is set up. `restore.sh` treats a backup without Pocket ID
+  (older than v2) as "start empty" instead of a failure.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD

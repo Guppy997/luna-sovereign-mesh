@@ -192,6 +192,33 @@ kubectl -n vaultwarden rollout status deploy/vaultwarden   # Argo CD has removed
 kubectl -n vaultwarden delete secret vaultwarden-admin-once
 ```
 
+## Pocket ID
+
+[Pocket ID](https://github.com/pocket-id/pocket-id) is the login for the web services: passkeys only, no passwords, on both YubiKeys. It runs on its own Tailscale node `id.<tailnet>.ts.net` (`clusters/dev/apps/pocket-id`). The passkeys are bound to that address, which does not depend on the Pi's name, so they survive every rebuild.
+
+| Service | Login | Fallback |
+|---|---|---|
+| Grafana | Pocket ID, admin only for the group `luna-admins` | local `admin`, password in the vault |
+| Argo CD | Pocket ID, group `luna-admins` is `role:admin` | local `admin`, password in the vault |
+| AFFiNE, Beszel | Pocket ID (W6.3) | local admin |
+| Plane | own login: OIDC is only in Plane's paid editions | — |
+
+Its `ENCRYPTION_KEY` (SOPS) protects the signing keys and secrets in its database; database and backups are readable only with exactly that key. Never replace it with `sops edit`, only with Pocket ID's rotation command.
+
+### Setting it up (Phase 5.4, once)
+
+1. Open `https://id.<tailnet>.ts.net/setup` and create your account with a passkey on YubiKey 2, then add a second passkey on YubiKey 1.
+2. Create the group `luna-admins` and add yourself.
+3. Create the OIDC clients, each with a fixed client ID, PKCE on and restricted to `luna-admins`:
+
+   | Client ID | Callback URL |
+   |---|---|
+   | `grafana` | `https://<pi>.<tailnet>.ts.net:10001/grafana/login/generic_oauth` |
+   | `argocd` | `https://<pi>.<tailnet>.ts.net:10001/argocd/auth/callback` |
+
+4. Store each client secret, in your own terminal: `sops edit clusters/dev/secrets/external-secrets-grafana-oidc.yaml` and `…-argocd-oidc.yaml`, then a pull request. Grafana picks it up after the sync; Argo CD reads its OIDC settings only from `kubara bootstrap`, so run `FORCE=1 host/scripts/argo-upgrade.sh` as root once.
+5. Log out and in again with "Pocket ID" in Grafana and Argo CD. Keep the local admin passwords in the vault for the day Pocket ID is down.
+
 ## Disaster Recovery
 
 The full stack is recoverable from three things:

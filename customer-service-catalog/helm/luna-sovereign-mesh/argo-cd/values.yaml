@@ -127,10 +127,25 @@ argo-cd:
       ingressClassName: traefik
       tls: false
   configs:
+    # Anmeldung mit Pocket ID; der lokale admin bleibt als Notfallzugang.
+    # Das Client-Secret liegt im Secret argocd-oidc (App argocd-oidc, aus SOPS).
+    # Wirkt erst nach kubara bootstrap (host/scripts/argo-upgrade.sh mit FORCE=1).
+    cm:
+      url: https://raspberrypi-1.tailddc8f7.ts.net:10001/argocd
+      oidc.config: |
+        name: Pocket ID
+        issuer: https://id.tailddc8f7.ts.net
+        clientID: argocd
+        clientSecret: $argocd-oidc:clientSecret
+        requestedScopes: ["openid", "profile", "email", "groups"]
+        enablePKCEAuthentication: true
     rbac:
       policy.default: role:readonly
+      # Gruppe luna-admins aus Pocket ID ist admin
+      scopes: "[groups]"
       policy.csv: |
         g, Guppy997:luna-team, role:admin
+        g, luna-admins, role:admin
     params:
       server.rootpath: /argocd
       server.basehref: /argocd
