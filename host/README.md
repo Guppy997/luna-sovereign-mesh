@@ -15,7 +15,7 @@ None of these files contain secrets or personal data:
 | `pam/setup-u2f.sh` | run once as root, last step of `bootstrap.sh` | sudo only with a YubiKey plugged into the Pi, console login with password and YubiKey, removes every `NOPASSWD` entry. Does nothing while `keys/pam/u2f_keys` is missing |
 | `ssh/10-hardening.conf` | `/etc/ssh/sshd_config.d/` | SSH with keys only, no root login (checked with `sshd -t` before reload) |
 | `k3s/config.yaml` | `/etc/rancher/k3s/config.yaml` | k3s without its bundled Traefik (Traefik comes from Argo CD) |
-| `ufw.sh` | run once | Firewall: from the LAN only SSH and DNS, everything else only via the tailnet |
+| `ufw.sh` | run once | Firewall: from the LAN (`SITE_LAN` in `config/site.env`) only SSH and DNS, everything else only via the tailnet. Pods with `hostNetwork` fall under the same default deny; check with `scripts/check-lan-exposure.py` from the laptop |
 | `updates.sh` | run once, again after changes to units, timers or the crontab | Installs the update automation: Renovate symlinks, crontab, apt config, and the units and timers below |
 | `sysctl/*.conf` | `/etc/sysctl.d/` | Kernel tuning; IP forwarding for the Tailscale exit node |
 | `journald/00-size-limit.conf` | `/etc/systemd/journald.conf.d/` | Caps the journal at 500 MB |
