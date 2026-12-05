@@ -162,7 +162,35 @@ What this setup does **not** protect against, stated plainly:
 
 **In progress: v2.0.** A rebuild on Ubuntu 26.04 LTS with new credentials everywhere, post-quantum encryption, a hardware-gated vault as the single source of truth, a restricted account for the AI assistant and a rebuild that takes one command. See the [v2.0 plan](v2-plan.md) and ADRs [0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md) and [0003](adr/0003-one-command-rebuild.md).
 
-Still open from the original plan and not part of these phases: passkeys for the GitHub and Tailscale logins, WebAuthn for Vaultwarden, and the offline age recovery key on a YubiKey.
+Still open from the original plan and not part of these phases: passkeys for the GitHub and Tailscale logins and the offline age recovery key on a YubiKey. (Vaultwarden has FIDO2 on both YubiKeys since step 3.1 of the v2 plan.)
+
+## Vaultwarden
+
+One account, nothing shared. The deployment ([`deployment.yaml`](../clusters/dev/apps/vaultwarden/manifests/deployment.yaml)) turns off everything that would add accounts or let secrets leave the vault:
+
+| Setting | Effect |
+|---|---|
+| `SIGNUPS_ALLOWED=false`, `INVITATIONS_ALLOWED=false` | no new accounts |
+| `ORG_CREATION_USERS=none` | no organisations, so no sharing |
+| `SENDS_ALLOWED=false` | no Send links |
+| `EMERGENCY_ACCESS_ALLOWED=false` | no emergency access by another account |
+| no `ADMIN_TOKEN` | the admin page `/admin` is switched off |
+
+The admin page is rarely needed. If it is, switch it on for that moment only, as root on the Pi. The token goes into a Secret, not into the Deployment, because the assistant's account can read Deployments but not Secrets:
+
+```bash
+app=luna-sovereign-mesh-vaultwarden
+kubectl -n argocd annotate application "$app" argocd.argoproj.io/skip-reconcile=true
+kubectl -n vaultwarden create secret generic vaultwarden-admin-once \
+  --from-literal=ADMIN_TOKEN="$(openssl rand -base64 48)"
+kubectl -n vaultwarden set env deploy/vaultwarden --from=secret/vaultwarden-admin-once
+kubectl -n vaultwarden get secret vaultwarden-admin-once -o jsonpath='{.data.ADMIN_TOKEN}' | base64 -d; echo
+# … log in at /admin with this token, do the task …
+kubectl -n argocd annotate application "$app" argocd.argoproj.io/skip-reconcile-
+kubectl -n argocd annotate application "$app" argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n vaultwarden rollout status deploy/vaultwarden   # Argo CD has removed the token again
+kubectl -n vaultwarden delete secret vaultwarden-admin-once
+```
 
 ## Disaster Recovery
 

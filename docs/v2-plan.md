@@ -117,7 +117,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W6: Identity and vault
 
-- [ ] Vaultwarden: invitations off, admin page off, no organisations or sharing
+- [x] Vaultwarden: invitations off, admin page off (no `ADMIN_TOKEN`; switching it on for a moment is in [security.md](security.md#vaultwarden)), no organisations, Send or emergency access. One secret less for Phase 3
 - [ ] Pocket ID with passkeys on both YubiKeys; OIDC for Grafana, Argo CD, AFFiNE, Beszel and, if supported, Plane; a break-glass admin per service, password in the vault
 - [ ] Bitwarden CLI wrapper that unlocks only with a touch
 
