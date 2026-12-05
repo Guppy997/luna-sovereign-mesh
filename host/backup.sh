@@ -32,12 +32,12 @@ K3S_STORAGE="/var/lib/rancher/k3s/storage"
 KUBECTL="/usr/local/bin/kubectl"
 NTFY="http://10.43.235.81/luna-alerts"   # ntfy ClusterIP (gepinnt, s. project-luna)
 
-# Recovery-Key: Privatteil liegt NICHT auf dem Pi (Aaron hält ihn offline).
-# Zusätzlich als Zweit-Empfänger der SOPS-age-Key, damit ein Restore auf einem
-# intakten Pi ohne Griff zum Passwortmanager funktioniert.
-AGE_RECOVERY="age16ggvcgzy0n6mkdgx2x9rmqmfe8r8gjjgshknkxdv6df9h4c73das7vcwhp"
-AGE_SOPS="age1dsnr0ejf7acutf5cqa9nj22a6ga7pdu8ph9dw5ymwnerx2t63uas56sua9"
-SOPS_KEY="/home/aaron/.config/sops/age/keys.txt"
+# Empfänger aus dem Repo (keys/recipients/): Pi-Schlüssel und Papier-Schlüssel, beide
+# post-quantum (ML-KEM-768 + X25519). Die YubiKeys erreichen die Backups über den
+# Pi-Schlüssel (keys/pi-identity.yubikeys.age). Sie stehen hier nicht direkt drin, weil age
+# Plugin-Empfänger nicht mit post-quantum Empfängern in einer Datei mischt.
+KEYS_DIR="$(dirname "$(readlink -f "$0")")/../keys/recipients"
+AGE_RECIPIENTS=("$KEYS_DIR/pi.txt" "$KEYS_DIR/recovery.txt")
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
 
@@ -54,7 +54,7 @@ on_error() {
 trap on_error ERR
 
 # age-verschlüsselt von stdin → $1
-enc_to() { age -r "$AGE_RECOVERY" -r "$AGE_SOPS" -o "$1"; }
+enc_to() { age -R "${AGE_RECIPIENTS[0]}" -R "${AGE_RECIPIENTS[1]}" -o "$1"; }
 
 # Staging auf der SSD statt auf dem exFAT-Stick: dort gibt es keine Rechte,
 # ein Klartext-Zwischenstand wäre für jeden lesbar. mktemp legt 0700 an.
@@ -194,16 +194,8 @@ log "K8s-Secrets (verschlüsselt)..."
 $KUBECTL get secrets -A --field-selector type!=kubernetes.io/service-account-token -o yaml \
   | enc_to "$DEST/k8s-secrets.yaml.age"
 
-# SOPS-age-Key: NUR an den Recovery-Key adressiert. An seinen eigenen Public Key
-# verschlüsselt wäre er als Recovery-Artefakt wertlos (zum Entschlüsseln bräuchte
-# man genau den Key, der drin steckt).
-log "SOPS-age-Key (nur an Recovery-Key)..."
-if [ -f "$SOPS_KEY" ]; then
-  age -r "$AGE_RECOVERY" -o "$DEST/sops-age-key.txt.age" < "$SOPS_KEY"
-else
-  log "  WARNUNG: $SOPS_KEY nicht gefunden"
-  notify default "Pi-Backup: SOPS-Key fehlt" "$SOPS_KEY nicht vorhanden"
-fi
+# Der Pi-Schlüssel wird nicht mehr mitgesichert: er liegt verschlüsselt im Repo
+# (keys/pi-identity.*.age, ADR 0003).
 
 # ── Aufräumen ─────────────────────────────────────────────────────────────────
 # Erst NACH dem erfolgreichen Lauf: ein Abbruch oben soll nie dazu führen, dass

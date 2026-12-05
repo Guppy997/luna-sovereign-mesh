@@ -53,7 +53,8 @@ jobs:
       - name: Keine Klartext-Credentials im übrigen Repo
         run: |
           set -euo pipefail
-          pattern='AGE-SECRET-KEY-1|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) |ghp_[a-zA-Z0-9]{36}|tskey-auth-[a-zA-Z0-9]{20,}|sk-[a-zA-Z0-9]{32,}'
+          # AGE-SECRET-KEY-PQ-1: post-quantum age-Schlüssel (age-keygen -pq) seit v2
+          pattern='AGE-SECRET-KEY-(PQ-)?1|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) |ghp_[a-zA-Z0-9]{36}|tskey-auth-[a-zA-Z0-9]{20,}|sk-[a-zA-Z0-9]{32,}'
           # Diese Datei selbst ist ausgenommen: die Zeile darueber enthaelt die
           # Muster im Klartext, sonst findet die Pruefung sich selbst.
           # Markdown ebenso — Postmortems zitieren Fehlermeldungen mit Tokens.

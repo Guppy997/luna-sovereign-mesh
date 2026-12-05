@@ -81,9 +81,10 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W2: Keys
 
-- [ ] `.sops.yaml` with four recipients: Pi, YubiKey 1, YubiKey 2, recovery key
-- [ ] `backup.sh` encrypts to the Pi key and the paper key (native post-quantum recipients; see the finding in Phase 0)
-- [ ] The public recipients and the two encrypted Pi key files go into the repository
+- [x] `.sops.yaml` with four recipients: Pi, YubiKey 1, YubiKey 2, recovery key
+- [x] `backup.sh` encrypts to the Pi key and the paper key (native post-quantum recipients; see the finding in Phase 0), read from `keys/recipients/`; the old SOPS key is no longer backed up
+- [x] The public recipients and the two encrypted Pi key files are in `keys/`
+- [x] CI also rejects post-quantum age secret keys (`AGE-SECRET-KEY-PQ-1`)
 
 ### W3: Host secure from the start
 
