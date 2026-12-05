@@ -121,7 +121,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] Vaultwarden: invitations off, admin page off (no `ADMIN_TOKEN`; switching it on for a moment is in [security.md](security.md#vaultwarden)), no organisations, Send or emergency access. One secret less for Phase 3
 - [x] Pocket ID as an app (`clusters/dev/apps/pocket-id`): pinned distroless image, SQLite on a volume, `Recreate`, its own Tailscale node `id.<tailnet>.ts.net` like the PWAs, so the passkeys are bound to an address that does not depend on the Pi's name. A pod can reach a sidecar node by its tailnet name (tested on 6 December 2026 against `lern-pwa`: HTTP 200), so the apps can use that address as the OIDC issuer. `ENCRYPTION_KEY` comes from SOPS; the placeholder is too short on purpose, so Pocket ID does not start before Phase 3
 - [x] OIDC through Pocket ID for Grafana and Argo CD (W6.2): fixed client IDs `grafana` and `argocd`, PKCE, admin only for the Pocket ID group `luna-admins`, the local admin stays as break-glass with its password in the vault. The client secrets are SOPS placeholders until the clients exist (Phase 5.4, steps in [security.md](security.md#pocket-id)); Argo CD's secret comes through the small app `argocd-oidc`, because kubara's secret template cannot label it for Argo CD
-- [ ] OIDC through Pocket ID for AFFiNE and Beszel (W6.3); a break-glass admin per service, password in the vault. Plane stays on its own login: OIDC is only in Plane's paid editions
+- [x] OIDC through Pocket ID for AFFiNE and Beszel (W6.3): fixed client IDs `affine` and `beszel`, both link the login to the existing account by email, the email login stays as break-glass with its password in the vault. Both keep the OIDC settings in their own database (set up in Phase 5.4, steps in [security.md](security.md#pocket-id)), so nothing changes in the repository; AFFiNE needs `allowPrivateNetwork` for the tailnet issuer. Plane stays on its own login: OIDC is only in Plane's paid editions
 - [ ] Bitwarden CLI wrapper that unlocks only with a touch
 
 ### W7: GitHub and backups
@@ -155,7 +155,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [ ] 5.1 Final backup and final re-encryption into `v2-migration`
 - [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
 - [ ] 5.3 Check what the VM could not: backup stick, network
-- [ ] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna-admins`, OIDC clients and their secrets ([security.md](security.md#pocket-id))
+- [ ] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna-admins`, OIDC clients for Grafana, Argo CD, AFFiNE and Beszel and their secrets ([security.md](security.md#pocket-id))
 - [ ] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md))
 
 **Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.
