@@ -1,0 +1,14 @@
+# Zieht den Repo-Klon auf dem Pi auf origin/main nach (host/scripts/repo-sync.sh).
+# Logs: journalctl -u repo-sync
+[Unit]
+Description=Repo-Klon auf origin/main nachziehen
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=aaron
+Environment=HOME=/home/aaron
+ExecStart=/home/aaron/luna-sovereign-mesh/host/scripts/repo-sync.sh
+TimeoutStartSec=5min
+Nice=10

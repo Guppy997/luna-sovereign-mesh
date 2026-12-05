@@ -4,8 +4,9 @@
 # (07:00, clusters/dev/apps/automation), hier steht nur, was dort fehlt:
 #   - offene PRs aller eigenen Repos (auch Dependabot bei Wedding-Kids-PWA) und
 #     Majors, die im Dependency Dashboard auf ein Häkchen warten
-#   - was pi-autodeploy in der Woche deployt, übersprungen oder zurückgerollt hat
-#   - Renovate, ausstehender Neustart, apt-Updates
+#   - ob repo-sync den Klon nachgezogen oder übersprungen hat
+#   - ausstehender Neustart, apt-Updates (Renovate läuft als GitHub-App, seine
+#     PRs stehen oben bei den offenen PRs)
 #   - Backup, Platte, RAM, Ablauf des Tailscale-Keys, externer Wächter
 #
 #   --print  nur ausgeben, nicht senden
@@ -42,28 +43,13 @@ if dash=$(gh search issues "${OWNERS[@]}" --state open --archived=false --match 
   [ -n "$majors" ] && info+=("Majors warten auf ein Häkchen im Dependency Dashboard:\n$(sed 's/^/• /' <<<"$majors")")
 fi
 
-# ── Pi: Deploys, Renovate, Pakete ────────────────────────────────────────────
-deploys=$(journalctl -u pi-autodeploy --since "-7 days" -o cat --no-pager 2>/dev/null \
-  | grep -E '^(LIVE|ROLLBACK|SKIP) ' | sort | uniq -c | sed -E 's/^ *1 //; s/^ *([0-9]+) (.*)/\2 (\1×)/')
-if [ -n "$deploys" ]; then
-  if grep -qE '^(ROLLBACK|SKIP) ' <<<"$deploys"; then
-    todo+=("pi-autodeploy:\n$(sed 's/^/• /' <<<"$deploys")")
-  else
-    info+=("Deployt:\n$(sed 's/^/• /' <<<"$deploys")")
-  fi
-fi
-
-last_log=$(ls -1t "$HOME"/renovate/logs/renovate-*.log 2>/dev/null | head -1)
-if [ -z "$last_log" ] || [ $(( now - $(stat -c %Y "$last_log") )) -gt $(( 2 * 86400 )) ]; then
-  todo+=("Renovate ist seit über 2 Tagen nicht gelaufen")
-else
-  repos=$(grep -c 'Repository finished' "$last_log")
-  errors=$(grep -c ' ERROR: ' "$last_log")
-  if [ "$errors" -gt 0 ]; then
-    todo+=("Renovate: $errors Fehler im letzten Lauf ($last_log)")
-  else
-    info+=("Renovate: letzter Lauf $(date -r "$last_log" '+%a %H:%M'), $repos Repos")
-  fi
+# ── Pi: Repo-Abgleich, Pakete ────────────────────────────────────────────────
+syncs=$(journalctl -u repo-sync --since "-7 days" -o cat --no-pager 2>/dev/null \
+  | grep -E '^(SYNC|SKIP)' | sort | uniq -c | sed -E 's/^ *1 //; s/^ *([0-9]+) (.*)/\2 (\1×)/')
+if grep -qE '^SKIP' <<<"$syncs"; then
+  todo+=("repo-sync:\n$(sed 's/^/• /' <<<"$syncs")")
+elif [ -n "$syncs" ]; then
+  info+=("Repo nachgezogen:\n$(sed 's/^/• /' <<<"$syncs")")
 fi
 
 [ -f /var/run/reboot-required ] && info+=("Neustart steht an (So 04:30 automatisch): $(sort -u /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' ')")

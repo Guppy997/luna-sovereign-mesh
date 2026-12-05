@@ -7,7 +7,7 @@
   "schedule": ["every weekend"],
   "labels": ["dependencies", "renovate"],
   "assignees": ["Guppy997"],
-  "enabledManagers": ["helmv3", "helm-values", "argocd", "docker-compose", "kubernetes", "github-actions", "custom.regex"],
+  "enabledManagers": ["helmv3", "helm-values", "argocd", "kubernetes", "github-actions", "custom.regex"],
   "helmv3": {
     "managerFilePatterns": [
       "/managed-service-catalog/helm/.+/Chart\\.yaml$/",
@@ -18,9 +18,6 @@
     "managerFilePatterns": [
       "/clusters/dev/apps/.+\\.yaml$/"
     ]
-  },
-  "docker-compose": {
-    "managerFilePatterns": ["/\\.yml$/", "/\\.yaml$/"]
   },
   "kubernetes": {
     "managerFilePatterns": [
@@ -86,13 +83,6 @@
       "matchStrings": ["PIHOLE_VERSION=\"(?<currentValue>[^\"]+)\""],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "pi-hole/pi-hole"
-    },
-    {
-      "customType": "regex",
-      "description": "Renovate selbst: Version und Digest in host/renovate/run-renovate.sh. Gepinnt statt :latest, weil das Image mit dem vollen GitHub-Token läuft",
-      "managerFilePatterns": ["/^host/renovate/run-renovate\\.sh$/"],
-      "matchStrings": ["(?<depName>renovate/renovate):(?<currentValue>[0-9][^@\\s]*)@(?<currentDigest>sha256:[a-f0-9]+)"],
-      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -115,11 +105,6 @@
       "enabled": false
     },
     {
-      "description": "Lokal gebaute Images (nur auf dem Pi, imagePullPolicy: Never) — kein Registry-Lookup möglich",
-      "matchPackageNames": ["luna-pwa", "luna-adapter"],
-      "enabled": false
-    },
-    {
       "description": "Auto-merge patch updates for Helm and k8s manifests",
       "matchUpdateTypes": ["patch"],
       "matchManagers": ["helmv3", "argocd", "kubernetes"],
@@ -130,15 +115,6 @@
       "description": "Minor automatisch nur für zustandslose Hilfs-Images: keine Datenbank-Migration, ein Revert reicht als Rückweg. Beszel, beaverhabits und vaultwarden migrieren ihre Daten. ntfy speichert nichts dauerhaft, ist aber der Kanal für alle Meldungen: Ein Update, das startet und nichts zustellt, würde niemand bemerken. Alle vier bleiben bei manuellem Merge",
       "matchPackageNames": ["ghcr.io/gethomepage/homepage", "busybox", "alpine/k8s", "node", "ghcr.io/alexbakker/alertmanager-ntfy"],
       "matchUpdateTypes": ["minor"],
-      "automerge": true,
-      "automergeType": "pr"
-    },
-    {
-      "description": "Renovate selbst (host/renovate/run-renovate.sh): Minor, Patch und Digest automatisch, aber erst 3 Tage nach dem Release, weil das Image mit dem vollen GitHub-Token läuft. strict: Renovate nimmt dann das neueste Release, das alt genug ist",
-      "matchPackageNames": ["renovate/renovate"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "minimumReleaseAge": "3 days",
-      "internalChecksFilter": "strict",
       "automerge": true,
       "automergeType": "pr"
     },

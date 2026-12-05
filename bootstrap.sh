@@ -94,18 +94,6 @@ install_packages() {
     curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat gh python3-yaml >/dev/null
   ok "apt-Pakete"
 
-  if ! command -v docker >/dev/null; then
-    sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
-    echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(codename) stable" \
-      | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-      docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
-  fi
-  id -nG | grep -qw docker || sudo usermod -aG docker aaron
-  ok "Docker $(docker --version | awk '{print $3}' | tr -d ,)"
-
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$(codename).noarmor.gpg" \
       | sudo tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
@@ -242,8 +230,8 @@ configure_host() {
     warn "sshd-Konfiguration ungültig, 10-hardening.conf wieder entfernt"
   fi
 
-  # Updates ohne Handarbeit: Renovate und crontab, Docker per unattended-upgrades,
-  # Autodeploy, Sonntags-Neustart, Boot- und Wochenbericht, Lebenszeichen
+  # Updates ohne Handarbeit: unattended-upgrades nachts, Repo-Abgleich,
+  # Sonntags-Neustart, Boot- und Wochenbericht, Lebenszeichen
   bash "$HOST/updates.sh" | sed 's/^/    /'
 
   sudo mkdir -p /mnt/backup
@@ -304,32 +292,6 @@ setup_tailscale() {
   # die serve-URLs (docs/operations.md).
   sudo tailscale set --auto-update=true >/dev/null 2>&1 || true
   ok "Tailscale: $(tailscale status --json | jq -r '.Self.DNSName')"
-}
-
-# ── Host-Apps (Docker Compose) ───────────────────────────────────────────────
-setup_host_apps() {
-  log "Host-Apps"
-  local docker=(docker)
-  docker info >/dev/null 2>&1 || docker=(sudo docker)   # Gruppe greift erst nach neuer Anmeldung
-
-  local dir url
-  while read -r dir url; do
-    [[ -z "$dir" || "$dir" == \#* ]] && continue
-    [ -d "$HOME/$dir/.git" ] || git clone -q "$url" "$HOME/$dir"
-    mkdir -p "$HOME/$dir/data"
-    if [ -f "$HOME/$dir/.env" ]; then
-      (cd "$HOME/$dir" && "${docker[@]}" compose up -d --build >/dev/null)
-      ok "$dir"
-    else
-      (cd "$HOME/$dir" && "${docker[@]}" compose up -d --build backend frontend >/dev/null)
-      warn "$dir läuft ohne Tailscale-Sidecar: neuen Auth-Key in ~/$dir/.env (TS_AUTHKEY=…), dann 'docker compose up -d'"
-    fi
-  done < "$HOST/apps.txt"
-
-  mkdir -p "$HOME/homeassistant/config"
-  install -m 0644 "$HOST/apps/homeassistant/docker-compose.yml" "$HOME/homeassistant/docker-compose.yml"
-  (cd "$HOME/homeassistant" && "${docker[@]}" compose up -d >/dev/null)
-  ok "homeassistant (Konfiguration kommt per restore.sh)"
 }
 
 # ── Cluster ──────────────────────────────────────────────────────────────────
@@ -404,9 +366,6 @@ next_steps() {
     2. Daten zurückspielen (erst prüfen, dann echt):
          ./restore.sh latest --dry-run
          ./restore.sh latest
-    3. Tailscale-Auth-Keys für die Sidecars der Host-Apps neu erzeugen und in
-       ~/<app>/.env eintragen (TS_AUTHKEY=…), dann dort 'docker compose up -d'.
-    4. Für die Docker-Gruppe einmal ab- und wieder anmelden.
     Details: docs/disaster-recovery.md
 EOF
 }
@@ -426,8 +385,8 @@ main() {
   local what=${1:-all}
   preflight
   case "$what" in
-    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; setup_cluster; lock_sudo ;;
-    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; lock_sudo ;;
+    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_cluster; lock_sudo ;;
+    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; lock_sudo ;;
     cluster) setup_cluster ;;
     *)       die "Unbekannter Teil: $what (all|host|cluster)" ;;
   esac

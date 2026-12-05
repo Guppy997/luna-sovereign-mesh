@@ -77,6 +77,10 @@ history and in the [incident postmortems](docs/incidents/).
   All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
   expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
   through their in-cluster services.
+- No Docker on the host any more: `bootstrap.sh` neither installs Docker nor starts Compose apps; `pi-autodeploy`,
+  the Renovate container, `check-ts-key-expiry.sh`, `host/apps*` and the user crontab are removed. The new
+  `host/scripts/repo-sync.sh` keeps the repository clone on the Pi current. Boot and weekly report check pods
+  and repo-sync instead of Docker containers and deploys.
 - Home Assistant runs in the cluster (`clusters/dev/apps/homeassistant/`, `docs/homeassistant.md`) with host
   networking and a Kyverno exception for its namespace only. Switching the AI server on and off stays; the new
   SSH key may run only `poweroff` as its own user there, and the AI server's host key is pinned.
