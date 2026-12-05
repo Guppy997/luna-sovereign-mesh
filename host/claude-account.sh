@@ -21,9 +21,11 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 [ "$(id -u)" -eq 0 ] || { echo "Bitte als root ausführen" >&2; exit 1; }
 
-# Benutzer ohne Passwort (gesperrt) und ohne Zusatzgruppen
+# Benutzer ohne Passwort und ohne Zusatzgruppen. "*" statt "passwd -l" ("!"):
+# beides verhindert jede Anmeldung mit Passwort, aber mit "!" lehnt sshd bei
+# UsePAM no auch Schlüssel ab ("account is locked"). "*" hängt davon nicht ab.
 id "$NAME" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$NAME"
-passwd -l "$NAME" >/dev/null
+usermod -p '*' "$NAME"
 usermod -G "" "$NAME"
 
 # SSH: dieselben YubiKey-Schlüssel wie für root, aber eingeschränkt
