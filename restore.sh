@@ -55,9 +55,6 @@ fi
 [ -n "$DIR" ] && [ -d "$DIR" ] || die "Kein Backup für '$WHEN' unter $BACKUP_ROOT"
 [ -r "$IDENTITY" ] || die "Age-Schlüssel nicht lesbar: $IDENTITY"
 
-docker=(docker)
-docker info >/dev/null 2>&1 || docker=(sudo docker)
-
 # ── Hilfsfunktionen ──────────────────────────────────────────────────────────
 dec() { age -d -i "$IDENTITY" "$DIR/$1"; }
 
@@ -186,36 +183,21 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
   ok "$app läuft wieder"
 }
 
+# PWAs und Home Assistant laufen im Cluster: dasselbe Vorgehen wie Vaultwarden,
+# ohne Datenbank-Dump. Die *-ts-state-Volumes werden nicht zurückgespielt (nicht
+# im Backup), der Tailscale-Sidecar meldet sich über den OAuth-Client neu an.
 part_pwas() {
   local app pwa_db
   for app in lern-pwa fitness-pwa ausrichtung; do
-    log "$app"
-    verify "$app.tar.age"
-    if [ "$DRY" = 1 ]; then
-      plan "Backend stoppen, ~/$app/data ersetzen, Backend starten"
-      continue
-    fi
-    [ -d "$HOME/$app/data" ] || die "$HOME/$app/data fehlt (erst bootstrap.sh)"
-    (cd "$HOME/$app" && "${docker[@]}" compose stop backend >/dev/null)
-    replace_dir "$HOME/$app/data" "$app.tar.age" "$(owner_of "$HOME/$app/data")"
-    (cd "$HOME/$app" && "${docker[@]}" compose start backend >/dev/null)
-    pwa_db=$(sudo find "$HOME/$app/data" -maxdepth 1 -name '*.sqlite' | head -1)
+    part_k8s "$app" '^$' '' '' '' '' "$app-data" "$app.tar.age"
+    [ "$DRY" = 1 ] && continue
+    pwa_db=$(sudo find "$(pvc_path "$app" "$app-data")" -maxdepth 1 -name '*.sqlite' | head -1)
     ok "$app ($(sudo sqlite3 "$pwa_db" 'pragma quick_check;' 2>&1 | head -1))"
   done
 }
 
 part_homeassistant() {
-  log "homeassistant"
-  verify homeassistant.tar.age
-  if [ "$DRY" = 1 ]; then
-    plan "Container stoppen, ~/homeassistant/config ersetzen, Container starten"
-    return
-  fi
-  [ -d "$HOME/homeassistant/config" ] || die "$HOME/homeassistant/config fehlt (erst bootstrap.sh)"
-  (cd "$HOME/homeassistant" && "${docker[@]}" compose stop >/dev/null)
-  replace_dir "$HOME/homeassistant/config" homeassistant.tar.age "$(owner_of "$HOME/homeassistant/config")"
-  (cd "$HOME/homeassistant" && "${docker[@]}" compose start >/dev/null)
-  ok "homeassistant"
+  part_k8s homeassistant '^$' '' '' '' '' homeassistant-config homeassistant.tar.age
 }
 
 part_pihole() {

@@ -77,6 +77,8 @@ history and in the [incident postmortems](docs/incidents/).
   All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
   expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
   through their in-cluster services.
+- Backup and restore of the PWAs and Home Assistant read and write their cluster volumes instead of
+  the old Docker folders. Archive names stay the same; a missing volume is reported and skipped.
 - No Docker on the host any more: `bootstrap.sh` neither installs Docker nor starts Compose apps; `pi-autodeploy`,
   the Renovate container, `check-ts-key-expiry.sh`, `host/apps*` and the user crontab are removed. The new
   `host/scripts/repo-sync.sh` keeps the repository clone on the Pi current. Boot and weekly report check pods
