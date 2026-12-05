@@ -391,6 +391,9 @@ setup_cluster() {
   log "Tailscale Serve"
   bash "$REPO/scripts/apply-tailscale-serve.sh" >/dev/null
   ok "Ports 10000–10011"
+
+  log "Konto für den KI-Assistenten"
+  sudo bash "$HOST/claude-account.sh" | sed 's/^/    /'
 }
 
 next_steps() {
