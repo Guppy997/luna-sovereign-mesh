@@ -45,9 +45,12 @@ fi
 rm -f /etc/sudoers.d/90-cloud-init-users /etc/sudoers.d/aaron-nopasswd /etc/sudoers.d/zz-claude-temp
 usermod -aG sudo "$OPERATOR"
 visudo -cq
-if grep -rqs NOPASSWD /etc/sudoers /etc/sudoers.d; then
+# Nur aktive Zeilen: Kommentare (auch die README in sudoers.d) erwähnen NOPASSWD
+# womöglich, ohne etwas zu erlauben. "#include" enthält kein NOPASSWD.
+nopasswd='^[^#]*NOPASSWD'
+if grep -rqsE "$nopasswd" /etc/sudoers /etc/sudoers.d; then
   echo "Achtung: noch ein NOPASSWD-Eintrag vorhanden:" >&2
-  grep -rs NOPASSWD /etc/sudoers /etc/sudoers.d >&2
+  grep -rsE "$nopasswd" /etc/sudoers /etc/sudoers.d >&2
   exit 1
 fi
 
