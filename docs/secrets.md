@@ -1,0 +1,80 @@
+# Secrets: what goes where
+
+Every secret the cluster and the bootstrap read, with what it is for and how to make a new value. It is the list for Phase 3.3 of the [v2.0 plan](v2-plan.md) and for every later rotation.
+
+The rules are those of [ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md):
+
+- A value is **generated in Vaultwarden first** and stored there; the SOPS file is the copy the cluster reads.
+- **You enter it yourself** in your own terminal with `sops edit <file>` (a touch on a YubiKey), then open a pull request. The AI assistant prepares files with the placeholder `ERSETZEN` and never sees a value.
+- Every value is **new**. The old ones are still in the Git history, encrypted without post-quantum protection, so re-encrypting them would not help.
+
+The files are in `clusters/dev/secrets/`; each starts with the placeholder `ERSETZEN` until you fill it in.
+
+## Passwords and keys
+
+"Generator" means the Vaultwarden password generator. Use letters and digits only where a value ends up inside a URL (the database passwords), so that no character needs escaping.
+
+| File | Field | What it is for | New value |
+|---|---|---|---|
+| `kubara-env-secret.yaml` | `ARGOCD_WIZARD_ACCOUNT_PASSWORD` | Argo CD's `wizard` account, created by kubara | generator, 32 characters |
+| | `DOCKERCONFIG_BASE64` | registry login that kubara reads | the `pull-secret` JSON below, base64-encoded |
+| `external-secrets-docker-config.yaml` | `pull-secret` | pulls the private images from `ghcr.io` (Luna PWA and Ausrichtung) as kubara's `image-pull-secret` | JSON with the registry read token, see below |
+| `external-secrets-grafana-credentials.yaml` | `admin-user` | Grafana's local admin, the break-glass login next to Pocket ID | `admin` |
+| | `admin-password` | | generator, 32 characters |
+| `affine-affine-secrets.yaml` | `postgres-password` | AFFiNE's database | generator, 32 letters and digits |
+| | `database-url` | the same password, as AFFiNE reads it | `postgresql://affine:<postgres-password>@postgres:5432/affine` |
+| | `admin-email` | AFFiNE's first admin account | your email (the one Pocket ID has) |
+| | `admin-password` | | generator, 32 characters; see "After the restore" |
+| `external-secrets-plane-secrets.yaml` | `db-password` | Plane's database | generator, 32 letters and digits |
+| | `database-url` | the same password, as Plane reads it | `postgresql://plane:<db-password>@postgresql:5432/plane` |
+| | `secret-key` | Django's `SECRET_KEY` (sessions, signed links) | generator, 50 letters and digits |
+| | `minio-access-key` | MinIO's root user, Plane's file uploads | generator, 20 letters and digits |
+| | `minio-secret-key` | MinIO's root password | generator, 40 letters and digits; see "After the restore" |
+| `external-secrets-pocket-id.yaml` | `encryption-key` | encrypts Pocket ID's signing keys and secrets | `openssl rand -base64 32`. **Set once, never change it with `sops edit`** ([security.md](security.md#pocket-id)) |
+
+The database passwords must be the same in both fields of their file: `database-url` carries the password a second time.
+
+## Tokens from other services
+
+| File | Field | What it is for | Where it comes from |
+|---|---|---|---|
+| `external-secrets-docker-config.yaml` | `pull-secret` | see above | GitHub → Settings → Developer settings → Personal access tokens (classic): scope `read:packages` only, no expiry or a long one |
+| `external-secrets-tailscale-pwa-oauth.yaml` | `client-secret` | the app sidecars register their Tailscale nodes | Tailscale OAuth client, scope `auth_keys`, tag `tag:pwa-sidecar` (Phase 3.4) |
+| `external-secrets-homeassistant-kiserver-ssh.yaml` | (SSH key) | Home Assistant switches the AI server off | new `ed25519` key pair, the public key on the AI server (Phase 3.4) |
+| `luna-pwa-luna-adapter-secrets.yaml` | `gateway-token` | Luna Dashboard talks to the OpenClaw gateway | the gateway token configured on the OpenClaw cloud VM |
+| | `device-ed25519.pem` | the adapter's device identity at the OpenClaw gateway | `openssl genpkey -algorithm ed25519`, then paired with the gateway |
+| `external-secrets-homeassistant-token.yaml` | `token` | Homepage widget and the Jarvis control page read Home Assistant | Home Assistant → your profile → Security → long-lived access token |
+| `homepage-beszel-homepage-credentials.yaml` | `username`, `password` | Homepage's Beszel widget | a Beszel user for the widget, created in Beszel |
+| `external-secrets-grafana-oidc.yaml`, `external-secrets-argocd-oidc.yaml` | client secret | login through Pocket ID | the OIDC clients in Pocket ID (Phase 5.4, [security.md](security.md#pocket-id)) |
+
+Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet.
+
+### Registry login (`pull-secret`, `DOCKERCONFIG_BASE64`)
+
+`pull-secret` is a whole Docker config JSON, not the bare token. In your own terminal, with the new token from GitHub:
+
+```bash
+read -rs TOKEN    # paste the token, nothing is shown
+printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$(printf '%s:%s' <github-user> "$TOKEN" | base64)"
+unset TOKEN
+```
+
+The line it prints is `pull-secret`. For `DOCKERCONFIG_BASE64`, run the same `printf` piped through `base64` once more. Copy both straight into `sops edit`.
+
+### OpenClaw (cloud VM)
+
+`gateway-token` and the device key must match what the OpenClaw gateway on the Oracle Cloud VM knows. Change them there too, in the same step; otherwise Luna Dashboard talks to the gateway with a token or device it no longer accepts. Remove the old device from the gateway once the new one is paired.
+
+## After the restore
+
+`restore.sh` brings back data from the old Pi. Some of it carries old credentials with it:
+
+- **AFFiNE**: `admin-email` and `admin-password` only create the first admin of an empty database. After the restore, the account from the backup keeps its old password: change it in AFFiNE to the one in the vault.
+- **Home Assistant**: its long-lived tokens are part of the restored data, so the old token still works. Create the new one, put it into the SOPS file, then delete the old token in Home Assistant.
+- **MinIO (Plane)**: the data folder is restored as it was, and MinIO starts with the new root credentials. If it refuses to start with an error about credentials, the old `.minio.sys/` folder in the restored data is the cause: remove it before MinIO starts; the buckets with the uploads stay intact. To be checked in the VM test (Phase 4).
+- **AFFiNE and Plane databases** come back as SQL dumps into a fresh database, so the new database passwords simply apply.
+
+## Removed
+
+- `ARGOCD_GIT_PAT_OR_PASSWORD` in `kubara-env-secret.yaml`: Argo CD reads the public repository without a token, and kubara gets the placeholder `none` from `host/kubara.env`. **Revoke the old token** on GitHub (Settings → Developer settings → Personal access tokens): it is in the Git history.
+- `external-secrets-openclaw-dashboard-token.yaml`: nothing has read it since the token left the Homepage link (#26). Change the token on the OpenClaw VM as well, because the old value is in the Git history.
