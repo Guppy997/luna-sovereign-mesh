@@ -12,6 +12,9 @@
 # Gibt nie Secret-Werte aus. Secrets laufen nur von `sops -d` direkt in kubectl oder
 # in Dateien mit Modus 0600; die kubara-Ausgabe wird gefiltert, weil kubara das
 # Argo-CD-Passwort im Klartext druckt.
+#
+# Keine GitHub-Zugangsdaten auf dem Pi: das Repo ist öffentlich, der Klon,
+# repo-sync und Argo CD lesen es anonym (docs/v2-plan.md, W7).
 set -Eeuo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -91,7 +94,7 @@ install_packages() {
   log "Pakete"
   sudo apt-get update -qq
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat gh python3-yaml >/dev/null
+    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml >/dev/null
   ok "apt-Pakete"
 
   if ! command -v tailscale >/dev/null 2>&1; then
@@ -167,23 +170,6 @@ install_packages() {
   sops -d "$SECRETS/kubara-env-secret.yaml" >/dev/null \
     || die "Secrets lassen sich mit $AGE_KEY nicht entschlüsseln (falscher Key?)"
   ok "SOPS-Secrets entschlüsselbar"
-}
-
-# ── GitHub-Zugang (private Repos klonen, Renovate) ───────────────────────────
-setup_github() {
-  log "GitHub-Zugang"
-  if ! gh auth status >/dev/null 2>&1; then
-    warn "Bitte bei GitHub anmelden (Browser oder Gerätecode, mit 2FA):"
-    gh auth login --hostname github.com --git-protocol https --web
-  fi
-  git config --global credential.helper store
-  git config --global user.name "Aaron Penalver Höfler"
-  git config --global user.email "193275228+Guppy997@users.noreply.github.com"
-  if [ ! -s "$HOME/.git-credentials" ]; then
-    # Token direkt in die Datei, nie auf die Konsole
-    (umask 077 && printf 'https://Guppy997:%s@github.com\n' "$(gh auth token)" > "$HOME/.git-credentials")
-  fi
-  ok "gh angemeldet, ~/.git-credentials vorhanden"
 }
 
 # ── Host-Konfiguration ───────────────────────────────────────────────────────
@@ -296,7 +282,10 @@ setup_tailscale() {
 
 # ── Cluster ──────────────────────────────────────────────────────────────────
 # kubara liest .env (godotenv, KEY=value ohne Anführungszeichen). Die Secret-Werte
-# kommen aus der SOPS-Datei, der Rest aus host/kubara.env.
+# kommen aus der SOPS-Datei, der Rest aus host/kubara.env. ARGOCD_GIT_PAT_OR_PASSWORD
+# steht dort nur als Platzhalter, weil kubara das Feld verlangt; ein Git-Token aus
+# der SOPS-Datei wird nicht weitergereicht. anonymous_repo_access() entfernt die
+# Zugangsdaten danach aus Argo CD.
 write_kubara_env() {
   local env="$REPO/.env"
   if [ -s "$env" ]; then
@@ -305,7 +294,8 @@ write_kubara_env() {
   fi
   (
     umask 077
-    { sops -d "$SECRETS/kubara-env-secret.yaml" | yq -r '.stringData | to_entries | .[] | .key + "=" + .value'
+    { sops -d "$SECRETS/kubara-env-secret.yaml" \
+        | yq -r '.stringData | to_entries | .[] | select(.key != "ARGOCD_GIT_PAT_OR_PASSWORD") | .key + "=" + .value'
       cat "$HOST/kubara.env"
     } > "$env"
   )
@@ -319,6 +309,18 @@ run_kubara() {
   sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
   rm -f "$out"
   [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
+}
+
+# kubara v0.9 legt das Repo-Secret immer mit Benutzer, Passwort und
+# forceHttpBasicAuth an; mit dem Platzhalter-Passwort würde GitHub ablehnen.
+# Ohne die drei Felder liest Argo CD das öffentliche Repo anonym. Merge-Patch mit
+# null: entfernt die Felder und schlägt nicht fehl, wenn sie schon weg sind.
+anonymous_repo_access() {
+  kubectl -n argocd get secret https-init-repo-access >/dev/null 2>&1 \
+    || die "Argo-CD-Repo-Secret https-init-repo-access fehlt (kubara bootstrap gelaufen?)"
+  kubectl -n argocd patch secret https-init-repo-access --type=merge \
+    -p '{"data":{"username":null,"password":null,"forceHttpBasicAuth":null}}' >/dev/null
+  ok "Argo CD liest das Repo ohne Zugangsdaten"
 }
 
 setup_cluster() {
@@ -340,6 +342,7 @@ setup_cluster() {
   else
     run_kubara
   fi
+  anonymous_repo_access
   # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
   kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
   ok "homer-dashboard-Label"
@@ -385,8 +388,8 @@ main() {
   local what=${1:-all}
   preflight
   case "$what" in
-    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_cluster; lock_sudo ;;
-    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; lock_sudo ;;
+    all)     install_packages; configure_host; setup_dns; setup_tailscale; setup_cluster; lock_sudo ;;
+    host)    install_packages; configure_host; setup_dns; setup_tailscale; lock_sudo ;;
     cluster) setup_cluster ;;
     *)       die "Unbekannter Teil: $what (all|host|cluster)" ;;
   esac

@@ -123,7 +123,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W7: GitHub and backups
 
-- [ ] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories
+- [x] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories. kubara 0.9 insists on a Git password, so it gets the placeholder `none` and `bootstrap.sh` (and `argo-upgrade.sh`) remove the credentials from the repository secret afterwards. No `gh` and no `~/.git-credentials` on the Pi; the weekly report asks the public search API anonymously and so sees only the public repositories
 - [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
 - [ ] Pocket ID in backup and restore
 
@@ -135,7 +135,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ## Phase 3: New secrets (operator)
 
 - [x] 3.1 Vaultwarden on the **old** Pi, done before Phase 1: organisations replaced by folders and deleted, emergency access removed, KDF Argon2id (64 MiB, 6 iterations, 4 threads), FIDO2 on both YubiKeys with the recovery code on paper, new master password (six-word passphrase) with the account encryption key rotated
-- [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for
+- [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for. `kubara-env-secret.yaml` no longer has `ARGOCD_GIT_PAT_OR_PASSWORD`; the old GitHub token is revoked
 - [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
 - [ ] 3.4 New tokens: registry read token (`docker-config`, `read:packages` only), Tailscale OAuth client (`tailscale-pwa-oauth`, scope `auth_keys`, tag `tag:pwa-sidecar`), SSH key for switching off the AI server (`homeassistant-kiserver-ssh`); the assistant names the exact settings
 
