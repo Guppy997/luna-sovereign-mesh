@@ -131,6 +131,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - [ ] Disaster recovery, security design and README for v2.0
 - [ ] Migration guide from v1, changelog
+- [ ] One language, English, from the v2.0 release on (open-source standard, as in the operator's `repo-publish-standard`): code comments and script output translated; a "Conventions" section in the repository (English, Conventional Commits, no dashes); a CI check that rejects pull request titles that are not Conventional Commits; the operator aligns the `repo-anlegen` skill, which still asks for German commits. Until the release, commits and pull requests stay German; earlier German commits and pull request titles stay as they are, history is not rewritten
 
 ## Phase 3: New secrets (operator)
 
@@ -160,7 +161,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - [ ] 6.1 Revoke old tokens (GitHub, Tailscale, Docker Hub) and remove the old devices from the tailnet
 - [ ] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey
-- [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`
+- [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`; from here on commits and pull requests are English
 - [ ] 6.4 After two stable weeks: delete `v2-migration` and the copy on the laptop; retire the old recovery key
 - [ ] 6.5 Weekly security check through ntfy, including a scan of the logs for known token patterns; rebuild test in a VM every three months
 
