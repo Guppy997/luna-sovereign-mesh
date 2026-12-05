@@ -200,8 +200,14 @@ configure_host() {
   ok "Backup, DNS-Watchdog, claude-sudo"
 
   # root nimmt nur die YubiKey-Schlüssel aus keys/ssh/ an (öffentliche Teile).
+  # Über eine reguläre Datei, nicht /dev/stdin: install mit einer Pipe ist je
+  # nach coreutils-Variante unzuverlässig (Ubuntu 26.04 nutzt die Rust-uutils).
+  local keys_tmp
+  keys_tmp=$(mktemp)
+  cat "$REPO"/keys/ssh/*.pub > "$keys_tmp"
   sudo install -d -o root -g root -m 0700 /root/.ssh
-  cat "$REPO"/keys/ssh/*.pub | sudo install -o root -g root -m 0600 /dev/stdin /root/.ssh/authorized_keys
+  sudo install -o root -g root -m 0600 "$keys_tmp" /root/.ssh/authorized_keys
+  rm -f "$keys_tmp"
 
   # SSH nur mit YubiKey-Schlüsseln und post-quantum Schlüsselaustausch.
   # Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
