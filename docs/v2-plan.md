@@ -112,7 +112,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] `bootstrap.sh`, `restore.sh` and the scripts they call run as root (no sudo). The clone stays at `/home/aaron/luna-sovereign-mesh` and belongs to `aaron`, who runs repo-sync and the reports from it; cluster admin, the Pi's key and kubara's `.env` are root only, `aaron` has no kubeconfig. `argo-upgrade.sh` runs git as `aaron`, so root never writes into the clone's `.git`
 - [x] One command on the laptop ([`scripts/rebuild.sh`](../scripts/rebuild.sh)): one SSH connection as root, waits for cloud-init, decrypts the Pi key with a YubiKey (PIN if needed) and writes it over SSH without a file on the laptop, clones the repository as `aaron`, starts the bootstrap as a service and follows its output. About two touches; a dropped connection does not stop the bootstrap (`--follow` attaches again)
 - [x] Tailscale login with an OAuth client from SOPS (`host/secrets/tailscale-oauth.yaml`, own SOPS rule; scope `auth_keys`, tag `tag:pi`). The Pi becomes a tagged device whose key does not expire; the exit node is approved through `autoApprovers`. The secret reaches `tailscale up` through a root-only file, never as an argument. Without the file the bootstrap falls back to the login link. The operator creates the client and the ACL entries (docs/disaster-recovery.md)
-- [ ] Hailo driver, `tailscale serve` map and Home Assistant base configuration in the bootstrap
+- [x] `tailscale serve` map and Home Assistant base configuration in the bootstrap: both were already there (`scripts/apply-tailscale-serve.sh` in `setup_cluster`; the Home Assistant seed from W4). The Hailo driver is dropped from v2.0: nothing uses the AI HAT yet, and on Ubuntu the driver needs a download behind Hailo's login plus a kernel module rebuilt on every kernel update. It comes back when a workload needs it, for example a small local language model, installed by the bootstrap with a pinned checksum
 - [ ] `restore.sh` waits per app until database and volume are ready, then restores without questions
 - [ ] Push notification when everything is up
 
@@ -152,7 +152,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - [ ] 5.1 Final backup and final re-encryption into `v2-migration`
 - [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
-- [ ] 5.3 Check what the VM could not: Hailo, backup stick, network
+- [ ] 5.3 Check what the VM could not: backup stick, network
 - [ ] 5.4 Pocket ID: passkeys on both YubiKeys
 - [ ] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md))
 
