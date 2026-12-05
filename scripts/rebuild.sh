@@ -4,6 +4,7 @@
 # geflasht, Pi gestartet.
 #
 #   scripts/rebuild.sh <ip-oder-name>            Schlüssel übertragen, Bootstrap starten, Ausgabe zeigen
+#   scripts/rebuild.sh <ip-oder-name> --restore  danach auch die Daten vom Stick zurückspielen
 #   scripts/rebuild.sh <ip-oder-name> --follow   nur wieder an einen laufenden Bootstrap anhängen
 #   BRANCH=v2 scripts/rebuild.sh <ip>            anderen Branch klonen (VM-Test vor dem Release)
 #
@@ -20,9 +21,15 @@
 #      /root/.config/sops/age/keys.txt schreiben. Er liegt nie als Datei auf dem Laptop.
 #      Liegt er dort schon, entfällt der Schritt.
 #   4. Repo als aaron nach /home/aaron/luna-sovereign-mesh klonen (anonym, öffentlich).
-#   5. bootstrap.sh als eigenen Dienst starten (systemd-run, Unit luna-bootstrap) und
-#      die Ausgabe live zeigen. Reißt die Verbindung ab, läuft der Bootstrap weiter;
+#   5. host/scripts/rebuild-run.sh als eigenen Dienst starten (systemd-run, Unit
+#      luna-bootstrap) und die Ausgabe live zeigen: bootstrap.sh, warten bis alle
+#      Argo-Apps grün sind, Push-Nachricht per ntfy; mit --restore danach restore.sh
+#      latest und eine zweite Nachricht. Reißt die Verbindung ab, läuft alles weiter;
 #      mit --follow hängt man sich wieder an.
+#
+# --restore nur auf einem frischen Pi: Das Restore löscht die Datenbanken und spielt
+# den Stand der letzten Nacht ein. Ohne --restore ist ein zweiter Aufruf auf einem
+# laufenden Pi harmlos (der Bootstrap ist idempotent).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
@@ -34,14 +41,17 @@ die()  { printf '\033[31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
 
-[ $# -ge 1 ] || die "Aufruf: $0 <ip-oder-name> [--follow]"
+[ $# -ge 1 ] || die "Aufruf: $0 <ip-oder-name> [--restore|--follow]"
 TARGET=$1
 FOLLOW=0
+RUN_ARGS=()
 case "${2:-}" in
   "") ;;
   --follow) FOLLOW=1 ;;
-  *) die "Unbekannte Option: $2 (erlaubt: --follow)" ;;
+  --restore) RUN_ARGS=(--restore) ;;
+  *) die "Unbekannte Option: $2 (erlaubt: --restore oder --follow)" ;;
 esac
+[ $# -le 2 ] || die "Nur eine Option: --restore oder --follow"
 [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || die "ungültiger Branch: $BRANCH"
 
 for c in ssh age age-keygen age-plugin-fido2-hmac; do
@@ -82,9 +92,9 @@ sleep 2
 kill "$j" 2>/dev/null
 result=$(systemctl show -p Result --value "$unit")
 if [ "$result" = success ]; then
-  printf '\n==> Bootstrap fertig\n'
+  printf '\n==> Neuaufbau fertig\n'
 else
-  printf '\n==> Bootstrap fehlgeschlagen (%s). Neu starten: scripts/rebuild.sh <pi>\n' "$result"
+  printf '\n==> Neuaufbau mit Fehler beendet (%s). Ausgabe oben; neu starten: scripts/rebuild.sh <pi>\n' "$result"
   exit 1
 fi
 EOF
@@ -147,16 +157,17 @@ echo "    ok: $(as_aaron git -C "$clone" log -1 --format='%h %s')"
 EOF
 
 # ── Bootstrap ────────────────────────────────────────────────────────────────
-log "Bootstrap starten (Dienst $UNIT)"
-on_pi bash -s -- "$UNIT" <<'EOF'
+log "Bootstrap starten (Dienst $UNIT)$([ ${#RUN_ARGS[@]} -gt 0 ] && echo ', danach Restore')"
+on_pi bash -s -- "$UNIT" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<'EOF'
 set -euo pipefail
 unit=$1
+shift
 # Ein früherer Lauf bleibt als "exited" oder "failed" stehen (RemainAfterExit)
 systemctl stop "$unit" >/dev/null 2>&1 || true
 systemctl reset-failed "$unit" >/dev/null 2>&1 || true
-systemd-run --quiet --unit="$unit" --description="Luna: bootstrap.sh" \
+systemd-run --quiet --unit="$unit" --description="Luna: Neuaufbau (rebuild-run.sh)" \
   -p Type=exec -p RemainAfterExit=yes --setenv=HOME=/root \
-  /home/aaron/luna-sovereign-mesh/bootstrap.sh
+  /home/aaron/luna-sovereign-mesh/host/scripts/rebuild-run.sh "$@"
 EOF
 echo "    Bricht die Verbindung ab, läuft er weiter. Wieder anhängen: scripts/rebuild.sh $TARGET --follow"
 echo "    Hält er beim Tailscale-Login an: den angezeigten Link im Browser öffnen."

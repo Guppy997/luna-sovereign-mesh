@@ -4,8 +4,8 @@ From an empty SD card or SSD to the full stack running again:
 
 1. flash the system with the cloud-init file from this repository,
 2. plug in the USB backup stick,
-3. run `scripts/rebuild.sh <ip>` on the laptop and touch the YubiKey,
-4. run `./restore.sh latest` on the Pi.
+3. run `scripts/rebuild.sh <ip> --restore` on the laptop and touch the YubiKey,
+4. wait for the push notifications: one when every app is up, one when the data is back.
 
 `rebuild.sh` hands the Pi its key and starts `bootstrap.sh`, which rebuilds the host and the cluster from this repository; `restore.sh` puts the data back from the stick. Both are idempotent and safe to re-run. Neither prints secret values.
 
@@ -76,7 +76,8 @@ Without the file the bootstrap falls back to the login link.
 Run it yourself in your own terminal, never through the AI assistant: it decrypts the Pi's key.
 
 ```bash
-scripts/rebuild.sh <ip>                  # BRANCH=v2 scripts/rebuild.sh <ip> for a test before the release
+scripts/rebuild.sh <ip> --restore        # without --restore: rebuild only, data stays as it is
+                                         # BRANCH=v2 scripts/rebuild.sh <ip> for a test before the release
 ```
 
 [`scripts/rebuild.sh`](../scripts/rebuild.sh) needs `age` and `age-plugin-fido2-hmac` on the laptop and about two touches:
@@ -85,7 +86,9 @@ scripts/rebuild.sh <ip>                  # BRANCH=v2 scripts/rebuild.sh <ip> for
 2. waits until cloud-init has finished (its package upgrade holds the apt lock);
 3. decrypts `keys/pi-identity.yubikeys.age` with a YubiKey (touch; YubiKey 1 asks for its PIN first), checks it against `keys/recipients/pi.txt` and writes it over SSH to `/root/.config/sops/age/keys.txt`. It never lands in a file on the laptop. If the Pi already has it, this step is skipped;
 4. clones this repository as `aaron` to `/home/aaron/luna-sovereign-mesh`;
-5. starts `bootstrap.sh` as its own service (`luna-bootstrap`) and shows its output live. If the connection drops, the bootstrap keeps running; `scripts/rebuild.sh <ip> --follow` attaches again. Running the script again after a failure starts the bootstrap anew; every step of it is idempotent.
+5. starts [`host/scripts/rebuild-run.sh`](../host/scripts/rebuild-run.sh) as its own service (`luna-bootstrap`) and shows its output live: `bootstrap.sh`, then it waits until every Argo CD application is green (at most 20 minutes) and sends a push notification over ntfy, saying either that all apps are up or which are not. With `--restore` it then runs `restore.sh latest` (step 6) and sends a second notification: data restored, or which parts were skipped and the command to repeat them. If the connection drops, everything keeps running; `scripts/rebuild.sh <ip> --follow` attaches again. Running the script again after a failure starts the bootstrap anew; every step of it is idempotent.
+
+Use `--restore` only on a fresh Pi. The restore drops the databases and loads last night's backup, so on a running Pi everything written since then would be lost. Without it, running `rebuild.sh` again on a running Pi is harmless.
 
 #### By hand, without the laptop script
 
