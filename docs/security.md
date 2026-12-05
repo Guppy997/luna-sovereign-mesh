@@ -54,7 +54,7 @@ Parts of this setup are built and operated with an AI coding assistant (Claude C
 
 - The user `aaron` also has a **permanent** `NOPASSWD: ALL` entry (`/etc/sudoers.d/aaron-nopasswd`, created during the initial setup). While it exists, the time limit of `claude-sudo` has no effect: the assistant can use sudo at any time.
 - `aaron` is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host, with or without sudo. The host automation (`pi-autodeploy`, reports, heartbeat) runs as `aaron` and needs these, but it does not need sudo.
-- What limits the exposure today: SSH accepts keys only, root login is disabled ([`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf)), SSH is reachable only from the LAN and the tailnet, and every change to the cluster is visible in Git.
+- What limits the exposure today: SSH accepts only YubiKey-backed keys with a touch and only post-quantum hybrid key exchange, root logs in only with those keys ([`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf)), SSH is reachable only from the LAN and the tailnet, and every change to the cluster is visible in Git.
 
 **Next step:** remove `aaron-nopasswd`, so that `claude-sudo` is the only way to sudo without a password, and then require a hardware key for sudo (phase 4, see below).
 

@@ -11,6 +11,10 @@ Everything in this folder is either public or encrypted with a post-quantum hybr
 | `recipients/yubikey1.txt` | YubiKey 1, backup key with PIN (`age1fido2-hmac…`) | inside the YubiKey; needs [`age-plugin-fido2-hmac`](https://github.com/olastor/age-plugin-fido2-hmac) |
 | `recipients/yubikey2.txt` | YubiKey 2, daily key (`age1fido2-hmac…`) | inside the YubiKey; same plugin |
 
+## SSH keys
+
+`ssh/*.pub` are the public halves of the YubiKey-backed SSH keys (`sk-ssh-ed25519`). The private half never leaves the YubiKey. `yubikey2-alltag.pub` is a second key on YubiKey 2, the daily key; its built-in comment still says `yubikey-1-alltag` from before the two keys swapped roles. `bootstrap.sh` writes them to root's `authorized_keys`; [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) accepts no other key type.
+
 ## The Pi's key
 
 The Pi's age identity is stored twice, encrypted:
