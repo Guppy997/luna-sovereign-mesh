@@ -147,7 +147,7 @@ The apps (Lern-PWA, Fitness-PWA, Ausrichtung, Home Assistant and the rest) come 
 kubectl -n argocd get applications
 ```
 
-All applications should reach `Synced`/`Healthy`. Each app's first start creates its PVC and empty databases; `restore.sh` needs both.
+All applications should reach `Synced`/`Healthy`. Each app's first start creates its PVC and empty databases; `restore.sh` needs both. You do not have to wait by hand: `restore.sh` waits for each app itself.
 
 ### 6. Restore the data
 
@@ -166,6 +166,8 @@ What it does, per part:
 | `pwas` | PVCs `lern-pwa-data`, `fitness-pwa-data`, `ausrichtung-data` | same as `vaultwarden`, per app, then checks the SQLite database |
 | `homeassistant` | PVC `homeassistant-config` | same as `vaultwarden` |
 | `pihole` | `/etc/pihole`, `/etc/dnsmasq.d` | stops FTL, replaces both, starts FTL |
+
+Each cluster part first waits until its Argo CD application is `Synced`/`Healthy` (so Postgres is up too) and its volumes exist, for at most 15 minutes (`RESTORE_WAIT_MIN=30` for longer); the dry run lists what is still missing. A part that does not get ready, or fails, is skipped and the others go on; at the end the script names the skipped parts, prints the command to repeat them and exits with 1.
 
 Single parts: `./restore.sh latest pihole pwas`. An older day: `./restore.sh 2026-10-20`. With the recovery key instead of the SOPS key: `AGE_IDENTITY=/path/to/recovery-key.txt ./restore.sh latest`.
 
