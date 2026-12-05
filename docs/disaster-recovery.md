@@ -24,7 +24,22 @@ From an empty SD card or SSD to the full stack running again:
 
 ### 1. Flash the system
 
-Raspberry Pi Imager → **Ubuntu Server 26.04 LTS (64-bit)**. In the settings: hostname `raspberrypi-1`, user `aaron`, your SSH public key, no Wi-Fi (the Pi is on Ethernet; the router hands out its address). Boot and connect over the LAN: `ssh aaron@<ip>`.
+Raspberry Pi Imager → **Ubuntu Server 26.04 LTS (64-bit)**, **without** OS customisation. The first boot is configured by a cloud-init file generated from this repository instead ([`scripts/make-cloud-init.sh`](../scripts/make-cloud-init.sh)):
+
+```bash
+scripts/make-cloud-init.sh > /Volumes/system-boot/user-data   # replaces the file Ubuntu ships
+diskutil eject /Volumes/system-boot
+```
+
+For a test in a VM, pass another hostname: `scripts/make-cloud-init.sh luna-test`.
+
+The first boot only sets up SSH, then waits:
+
+- hostname from `config/site.env`, time zone Europe/Berlin, security updates installed once;
+- root and the operator account `aaron` accept only the YubiKey keys from `keys/ssh/` (touch required), [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) applies from the start;
+- no `ubuntu` user and no password login. `aaron` has no password either, so nobody can log in at the console yet; set the console password later yourself (it never goes into the repository).
+
+Connect over Ethernet (the router hands out the address). On the first connection SSH asks whether to trust the new host key: compare the fingerprint with the one cloud-init prints on the Pi's screen. When the screen shows "cloud-init fertig", the Pi is ready: `ssh root@<ip>` (touch the YubiKey).
 
 ### 2. Clean up the tailnet first
 

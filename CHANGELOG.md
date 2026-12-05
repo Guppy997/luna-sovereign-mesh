@@ -77,6 +77,8 @@ history and in the [incident postmortems](docs/incidents/).
   All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
   expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
   through their in-cluster services.
+- `scripts/make-cloud-init.sh` generates the cloud-init file for the first boot of a new Pi: SSH only with the
+  YubiKey keys for root and the operator, SSH hardening from the start, no `ubuntu` user and no passwords.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
   reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
   the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the
