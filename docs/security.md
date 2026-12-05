@@ -218,7 +218,7 @@ Its `ENCRYPTION_KEY` (SOPS) protects the signing keys and secrets in its databas
    | `grafana` | `https://<pi>.<tailnet>.ts.net:10001/grafana/login/generic_oauth` |
    | `argocd` | `https://<pi>.<tailnet>.ts.net:10001/argocd/auth/callback` |
    | `affine` | `https://<pi>.<tailnet>.ts.net:10007/oauth/callback` |
-   | `beszel` | `https://<pi>.<tailnet>.ts.net:10008/api/oauth2-redirect` |
+   | `beszel` | `https://<pi>.<tailnet>.ts.net:10008/api/oauth2-redirect` and `https://<pi>.<tailnet>.ts.net:10013/api/oauth2-redirect` |
 
 5. Store each client secret, in your own terminal: `sops edit clusters/dev/secrets/external-secrets-grafana-oidc.yaml` and `…-argocd-oidc.yaml`, then a pull request. Grafana picks it up after the sync; Argo CD reads its OIDC settings only from `kubara bootstrap`, so run `FORCE=1 host/scripts/argo-upgrade.sh` as root once.
 6. AFFiNE and Beszel keep their OIDC settings in their own database, not in the repository; the nightly backup carries them, and the client secrets also go into the vault. Both link a Pocket ID login to the existing account with the same email address, so your email in Pocket ID must be the one of those accounts, and verified (step 3).
@@ -234,7 +234,7 @@ Its `ENCRYPTION_KEY` (SOPS) protects the signing keys and secrets in its databas
      ```
 
      `allowPrivateNetwork` is needed because the issuer has a tailnet address, which AFFiNE otherwise refuses as private; it trusts only the issuer's own address. AFFiNE always uses PKCE and asks for `openid profile email`.
-   - **Beszel**: PocketBase admin (`/_/`) → Collections → `users` → Options → OAuth2 → add "OpenID Connect" with client ID `beszel`, the client secret, and the URLs `https://id.<tailnet>.ts.net/authorize`, `…/api/oidc/token` and `…/api/oidc/userinfo`. PKCE is on by default. New accounts through Pocket ID stay off (`USER_CREATION` is not set), so only the existing account can log in this way.
+   - **Beszel**: PocketBase admin (`/_/`) → Collections → `users` → Options → OAuth2 → add "OpenID Connect" with client ID `beszel`, the client secret, and the URLs `https://id.<tailnet>.ts.net/authorize`, `…/api/oidc/token` and `…/api/oidc/userinfo`. PKCE is on by default. Beszel builds the callback from the address in the browser, so it needs both URLs: `:10008` through Traefik and `:10013` direct, which the Homepage tile uses. New accounts through Pocket ID stay off (`USER_CREATION` is not set), so only the existing account can log in this way.
 7. Log out and in again with "Pocket ID" in Grafana, Argo CD, AFFiNE and Beszel. Keep the local admin passwords in the vault for the day Pocket ID is down.
 
 ## Disaster Recovery
