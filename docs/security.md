@@ -46,17 +46,18 @@ The cluster is not reachable from the internet, and its services are not reachab
 
 ## Host Access and the AI Assistant
 
-Parts of this setup are built and operated with an AI coding assistant (Claude Code) that runs as the normal user `aaron` on the Pi or connects to it over SSH. The goal is that it can read state and prepare changes, while anything that needs root stays a deliberate, time-limited decision.
+Parts of this setup are built and operated with an AI coding assistant (Claude Code). It connects to the Pi over SSH from the laptop. The goal is that it can read state and prepare changes, while anything that needs root stays a decision the operator makes with a YubiKey.
 
-**The intended model:** [`host/claude-sudo`](../host/claude-sudo) opens a sudo window without a password for 1 to 240 minutes (`sudo claude-sudo 60`). It writes a sudoers file that a systemd timer deletes again, and `sudo claude-sudo off` closes the window early. The file is checked with `visudo` before it is installed. Changes to the cluster still go through pull requests and CI; the assistant does not merge them.
+**Root needs a YubiKey, always:**
 
-**The current state, honestly:**
+- **Over SSH:** root logs in only with the YubiKey-backed keys ([`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf)). Every session needs a touch on the laptop, and the notification names the command, so a root session is a visible decision.
+- **sudo:** only with a YubiKey plugged into the Pi ([`host/pam/setup-u2f.sh`](../host/pam/setup-u2f.sh), `pam_u2f`, no password). FIDO2 is not forwarded over SSH, so nobody can use sudo remotely. Console login needs password and YubiKey.
+- There is no `NOPASSWD` entry and no passwordless sudo window any more; the former `claude-sudo` is removed.
 
-- The user `aaron` also has a **permanent** `NOPASSWD: ALL` entry (`/etc/sudoers.d/aaron-nopasswd`, created during the initial setup). While it exists, the time limit of `claude-sudo` has no effect: the assistant can use sudo at any time.
-- `aaron` is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host, with or without sudo. The host automation (`pi-autodeploy`, reports, heartbeat) runs as `aaron` and needs these, but it does not need sudo.
-- What limits the exposure today: SSH accepts only YubiKey-backed keys with a touch and only post-quantum hybrid key exchange, root logs in only with those keys ([`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf)), SSH is reachable only from the LAN and the tailnet, and every change to the cluster is visible in Git.
+**What remains:**
 
-**Next step:** remove `aaron-nopasswd`, so that `claude-sudo` is the only way to sudo without a password, and then require a hardware key for sudo (phase 4, see below).
+- The operator account is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host. Docker goes away in W4 of the [v2 plan](v2-plan.md); the assistant gets its own account with read-only cluster access (Kubernetes role `view`, no Secrets, no `exec`) in W3.
+- SSH is reachable only from the LAN and the tailnet, and every change to the cluster goes through a pull request and CI; the assistant does not merge them.
 
 ## Hardware Security Keys as the Root of Trust
 
@@ -154,7 +155,7 @@ What this setup does **not** protect against, stated plainly:
 |---|---|---|
 | 1 and 2 | YubiKeys, `ed25519-sk` SSH, old key files removed, encrypted `gh` token, notifications, approval windows | done (Dec 2026) |
 | 3 | Secrets on the Pi encrypted with age instead of plaintext files | planned |
-| 4 | sudo through `pam_u2f`: root needs the physical key, which ends the passwordless sudo described above | planned |
+| 4 | sudo through `pam_u2f`: root needs the physical key, which ends passwordless sudo | in v2.0 (W3), active after the rebuild |
 | 5 | The control station approves `git push`, enforced on the target in the same way | planned |
 | afterwards | A weekly security check that reports its result through ntfy | planned |
 

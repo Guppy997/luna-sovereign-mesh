@@ -66,6 +66,9 @@ history and in the [incident postmortems](docs/incidents/).
 - SSH accepts only YubiKey-backed keys (`sk-ssh-ed25519`) with a touch on every login, and only post-quantum
   hybrid key exchange (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`). Root may log in only with these
   keys; `bootstrap.sh` installs root's `authorized_keys` from `keys/ssh/`. Agent and X11 forwarding are off.
+- sudo needs a YubiKey plugged into the Pi (`pam_u2f`, no password), so it cannot be used remotely; console
+  login needs password and YubiKey. `host/pam/setup-u2f.sh` removes every `NOPASSWD` entry and runs as the last
+  step of `bootstrap.sh`. Root work is done over SSH as root with the YubiKey-backed keys.
 - `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the
   Pi-hole install script (v6.6) are pinned and checked against SHA-256 first. The check compares the hash
   directly, so a malformed pinned value fails instead of passing with a warning.
@@ -81,6 +84,8 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Removed
 
+- `host/claude-sudo`: the time-limited passwordless sudo window for the AI assistant. Root now needs a YubiKey,
+  either over SSH (touch on the laptop) or for sudo (key in the Pi).
 - Beaver Habits: manifests, Argo CD application, Homepage tile, Tailscale serve port 10009, and its backup and
   restore steps. It was no longer in use.
 - The OpenClaw gateway token in the Homepage link, together with its ExternalSecret. Links reach every

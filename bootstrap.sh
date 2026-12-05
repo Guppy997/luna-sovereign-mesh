@@ -219,8 +219,7 @@ configure_host() {
   sudo install -m 0644 "$HOST/pi-backup.cron" /etc/cron.d/pi-backup
   sudo install -m 0755 "$HOST/scripts/dns-watchdog.sh" /usr/local/bin/dns-watchdog.sh
   sudo install -m 0644 "$HOST/cron/dns-watchdog" /etc/cron.d/dns-watchdog
-  sudo install -o root -g root -m 0755 "$HOST/claude-sudo" /usr/local/sbin/claude-sudo
-  ok "Backup, DNS-Watchdog, claude-sudo"
+  ok "Backup, DNS-Watchdog"
 
   # root nimmt nur die YubiKey-Schlüssel aus keys/ssh/ an (öffentliche Teile).
   # Über eine reguläre Datei, nicht /dev/stdin: install mit einer Pipe ist je
@@ -409,12 +408,23 @@ next_steps() {
 EOF
 }
 
+# ── sudo nur mit YubiKey im Pi ───────────────────────────────────────────────
+# Als letzter Schritt: danach geht sudo nur noch mit einem YubiKey im Pi.
+lock_sudo() {
+  log "sudo mit YubiKey (pam_u2f)"
+  if [ -f "$REPO/keys/pam/u2f_keys" ]; then
+    sudo bash "$HOST/pam/setup-u2f.sh" | sed 's/^/    /'
+  else
+    warn "keys/pam/u2f_keys fehlt: YubiKeys erst registrieren (keys/README.md), sudo bleibt wie es ist"
+  fi
+}
+
 main() {
   local what=${1:-all}
   preflight
   case "$what" in
-    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; setup_cluster ;;
-    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps ;;
+    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; setup_cluster; lock_sudo ;;
+    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; lock_sudo ;;
     cluster) setup_cluster ;;
     *)       die "Unbekannter Teil: $what (all|host|cluster)" ;;
   esac

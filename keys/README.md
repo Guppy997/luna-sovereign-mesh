@@ -15,6 +15,19 @@ Everything in this folder is either public or encrypted with a post-quantum hybr
 
 `ssh/*.pub` are the public halves of the YubiKey-backed SSH keys (`sk-ssh-ed25519`). The private half never leaves the YubiKey. `yubikey2-alltag.pub` is a second key on YubiKey 2, the daily key; its built-in comment still says `yubikey-1-alltag` from before the two keys swapped roles. `bootstrap.sh` writes them to root's `authorized_keys`; [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) accepts no other key type.
 
+## sudo keys
+
+`pam/u2f_keys` maps the operator account to the two YubiKeys for `pam_u2f` (sudo and console login). It holds only key handles and public keys. Both are registered for the fixed origin `pam://luna`, so the file works after every rebuild and in the test VM. YubiKey 1 also asks for its PIN, YubiKey 2 only for a touch. Register on the laptop (`brew install pam-u2f`):
+
+```bash
+mkdir -p keys/pam
+pamu2fcfg -u aaron -o pam://luna -i pam://luna > /tmp/u2f-2       # YubiKey 2 plugged in: touch
+pamu2fcfg -n -N -o pam://luna -i pam://luna > /tmp/u2f-1          # YubiKey 1 plugged in: PIN and touch
+printf '%s%s\n' "$(cat /tmp/u2f-2)" "$(cat /tmp/u2f-1)" > keys/pam/u2f_keys
+```
+
+pam_u2f expects one line per user: `aaron:<key 2>:<key 1>`. The second command prints only `:<key 1>` (`-n`), so the last line joins both. [`host/pam/setup-u2f.sh`](../host/pam/setup-u2f.sh) installs the file.
+
 ## The Pi's key
 
 The Pi's age identity is stored twice, encrypted:
