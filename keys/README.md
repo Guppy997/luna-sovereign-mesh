@@ -13,7 +13,7 @@ Everything in this folder is either public or encrypted with a post-quantum hybr
 
 ## SSH keys
 
-`ssh/*.pub` are the public halves of the YubiKey-backed SSH keys (`sk-ssh-ed25519`). The private half never leaves the YubiKey. `bootstrap.sh` writes them to root's `authorized_keys`; [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) accepts no other key type.
+`ssh/*.pub` are the public halves of the YubiKey-backed SSH keys (`sk-ssh-ed25519`). The private half never leaves the YubiKey. `yubikey2-alltag.pub` is a second key on YubiKey 2, the daily key; its built-in comment still says `yubikey-1-alltag` from before the two keys swapped roles. `bootstrap.sh` writes them to root's `authorized_keys`; [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) accepts no other key type.
 
 ## The Pi's key
 
