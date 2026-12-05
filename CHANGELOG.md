@@ -63,6 +63,9 @@ history and in the [incident postmortems](docs/incidents/).
   only answers on `tailscale0`, see [docs/operations.md](docs/operations.md).
 - The host scripts read the tailnet name, the ntfy address and the GitHub owners from one plain file,
   `config/site.env`, instead of eight hardcoded copies. These values are not secret.
+- SSH accepts only YubiKey-backed keys (`sk-ssh-ed25519`) with a touch on every login, and only post-quantum
+  hybrid key exchange (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`). Root may log in only with these
+  keys; `bootstrap.sh` installs root's `authorized_keys` from `keys/ssh/`. Agent and X11 forwarding are off.
 
 ### Fixed
 

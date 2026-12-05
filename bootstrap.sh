@@ -199,11 +199,16 @@ configure_host() {
   sudo install -o root -g root -m 0755 "$HOST/claude-sudo" /usr/local/sbin/claude-sudo
   ok "Backup, DNS-Watchdog, claude-sudo"
 
-  # SSH nur mit Schlüssel. Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
+  # root nimmt nur die YubiKey-Schlüssel aus keys/ssh/ an (öffentliche Teile).
+  sudo install -d -o root -g root -m 0700 /root/.ssh
+  cat "$REPO"/keys/ssh/*.pub | sudo install -o root -g root -m 0600 /dev/stdin /root/.ssh/authorized_keys
+
+  # SSH nur mit YubiKey-Schlüsseln und post-quantum Schlüsselaustausch.
+  # Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
   sudo install -o root -g root -m 0644 "$HOST/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf
   if sudo sshd -t; then
     sudo systemctl reload ssh
-    ok "SSH: nur Schlüssel, kein root-Login"
+    ok "SSH: nur YubiKey-Schlüssel, Schlüsselaustausch post-quantum, root nur mit YubiKey"
   else
     sudo rm -f /etc/ssh/sshd_config.d/10-hardening.conf
     warn "sshd-Konfiguration ungültig, 10-hardening.conf wieder entfernt"
