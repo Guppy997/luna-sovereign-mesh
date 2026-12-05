@@ -86,6 +86,9 @@ history and in the [incident postmortems](docs/incidents/).
 - `scripts/rebuild.sh <ip>` rebuilds a freshly flashed Pi from the laptop: it waits for cloud-init, hands the Pi
   its age key (decrypted with a YubiKey, never written to a file on the laptop), clones the repository and runs
   `bootstrap.sh` as a service, so a dropped connection does not stop it.
+- The bootstrap logs the Pi into Tailscale with an OAuth client from `host/secrets/tailscale-oauth.yaml` (new
+  SOPS rule) instead of a browser link. The Pi becomes the tagged device `tag:pi`, whose key does not expire.
+  The CI secret check covers `host/secrets/` and `tskey-client-` secrets.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
   reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
   the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the

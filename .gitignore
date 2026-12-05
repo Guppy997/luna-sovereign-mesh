@@ -35,6 +35,7 @@ runtime_settings.properties
 # Un-ignore SOPS-encrypted secrets directories (encrypted files go to Git)
 !clusters/*/secrets/
 !infrastructure/secrets/
+!host/secrets/
 # Never commit unencrypted plaintext drafts
 *.dec.yaml
 *.dec.yml

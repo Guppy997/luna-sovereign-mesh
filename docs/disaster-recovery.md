@@ -44,6 +44,33 @@ Connect over Ethernet (the router hands out the address). On the first connectio
 
 In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `luna-pwa`, `lern-pwa`, `fitness-pwa` and `ausrichtung`. Otherwise the new nodes get a suffix (`raspberrypi-1-1`), and the MagicDNS names used throughout the manifests, Pi-hole and the alert scripts no longer match.
 
+#### Tailscale OAuth client for the Pi (once)
+
+The bootstrap logs the Pi in with an OAuth client, so it needs no browser. The Pi becomes a tagged device (`tag:pi`): its key does not expire, and it belongs to the tag instead of your user. Set this up once; it survives every rebuild.
+
+1. Policy file in the admin console: let admins own the tag and approve the exit node automatically.
+
+   ```jsonc
+   "tagOwners": {
+   	"tag:pi": ["autogroup:admin"],
+   },
+   "autoApprovers": {
+   	"exitNode": ["tag:pi"],
+   },
+   ```
+
+   Rules that name the Pi through your user (`autogroup:self`, your login) no longer match it. Check that your devices may reach `tag:pi`, and that `tag:pi` may reach what the Pi itself connects to (the OpenClaw server, the AI server for Wake-on-LAN and shutdown).
+2. Settings → OAuth clients → new client: scope **Auth Keys** (write), tag `tag:pi`. Copy the secret (`tskey-client-…`).
+3. Store it, on the laptop:
+
+   ```bash
+   sops edit host/secrets/tailscale-oauth.yaml    # content: client_secret: tskey-client-…
+   ```
+
+   SOPS encrypts it to the Pi, the paper key and both YubiKeys (`.sops.yaml`); no touch is needed for a new file. Commit it through a pull request.
+
+Without the file the bootstrap falls back to the login link.
+
 ### 3. Rebuild from the laptop
 
 Run it yourself in your own terminal, never through the AI assistant: it decrypts the Pi's key.
@@ -96,7 +123,7 @@ cd /home/aaron/luna-sovereign-mesh
 
 ### 4. What the bootstrap does
 
-It runs as root only and stops once, for the Tailscale login (link). It needs no GitHub login: the repository is public. Everything else runs unattended:
+It runs as root only and unattended; only without the Tailscale OAuth client (step 2) does it stop once, for the login link. It needs no GitHub login: the repository is public. Everything else runs unattended:
 
 - **Packages and tools** at pinned versions, each checked against its SHA-256: k3s, Tailscale, sops, age, yq, kubara, Beszel agent.
 - **Host configuration from `host/`:** sysctl, journald, UFW, fstab entry for the stick, cron jobs, DNS watchdog, unattended-upgrades → ntfy.
@@ -175,4 +202,4 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 - **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.
 - **Not in the backup, start empty:** Loki logs, Prometheus metrics, Beszel history, the ntfy message cache. Dashboards and alert rules are in Git.
-- **Expiry dates:** the Tailscale node key of the Pi (the weekly report warns 30 days ahead) and the registry pull token. An expired pull token shows up as failed image pulls. Argo CD needs no GitHub token any more, so the failure of the [2026-07-05 incident](incidents/2026-07-05-argocd-github-token-expiry.md) cannot recur.
+- **Expiry dates:** the registry pull token. The Pi's Tailscale key does not expire once it is logged in with the OAuth client (`tag:pi`); logged in through the link, it does, and the weekly report warns 30 days ahead. An expired pull token shows up as failed image pulls. Argo CD needs no GitHub token any more, so the failure of the [2026-07-05 incident](incidents/2026-07-05-argocd-github-token-expiry.md) cannot recur.
