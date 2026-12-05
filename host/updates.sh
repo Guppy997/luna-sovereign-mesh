@@ -5,16 +5,17 @@
 #
 #   ~/luna-sovereign-mesh/host/updates.sh
 #
-# Als aaron ausführen, die root-Schritte laufen über sudo.
+# Als root ausführen. Die Units selbst laufen zum Teil als aaron (User= in der Unit).
 set -euo pipefail
 
 HOST=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
-[ "$(id -un)" = aaron ] || { echo "Bitte als aaron ausführen" >&2; exit 1; }
+OPERATOR=aaron
+[ "$(id -u)" -eq 0 ] || { echo "Bitte als root ausführen" >&2; exit 1; }
 
 # Renovate läuft als GitHub-App, nicht mehr auf dem Pi (ADR 0004).
 
 # unattended-upgrades nachts 02:15 statt morgens
-sudo install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.timer.d/10-nachts.conf" \
+install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.timer.d/10-nachts.conf" \
   /etc/systemd/system/apt-daily-upgrade.timer.d/10-nachts.conf
 
 # Repo-Abgleich 04:15, Neustart So 04:30 nur bei Bedarf, Boot- und Wochenbericht,
@@ -23,18 +24,20 @@ sudo install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.timer.d/10-nachts.conf"
 for unit in repo-sync.service repo-sync.timer reboot-if-required.service \
             reboot-if-required.timer boot-report.service weekly-report.service \
             weekly-report.timer pi-heartbeat.service pi-heartbeat.timer; do
-  sudo install -m 0644 "$HOST/systemd/$unit" "/etc/systemd/system/$unit"
+  install -m 0644 "$HOST/systemd/$unit" "/etc/systemd/system/$unit"
 done
-sudo systemctl daemon-reload
+systemctl daemon-reload
 # Neustart, damit der laufende Timer das neue OnCalendar sicher übernimmt
-sudo systemctl restart apt-daily-upgrade.timer
-sudo systemctl enable --now repo-sync.timer reboot-if-required.timer \
+systemctl restart apt-daily-upgrade.timer
+systemctl enable --now repo-sync.timer reboot-if-required.timer \
   weekly-report.timer pi-heartbeat.timer >/dev/null 2>&1
-sudo systemctl enable boot-report.service >/dev/null 2>&1   # läuft ab dem nächsten Boot
+systemctl enable boot-report.service >/dev/null 2>&1   # läuft ab dem nächsten Boot
 echo "ok: Updates nachts, Repo-Abgleich, Sonntags-Neustart, Berichte, Lebenszeichen"
 
-mkdir -p "$HOME/.config/pi-maintenance"
-[ -s "$HOME/.config/pi-maintenance/heartbeat-url" ] \
+# Die Ping-URL liest heartbeat.sh als aaron
+cfg=/home/$OPERATOR/.config
+install -d -o "$OPERATOR" -g "$OPERATOR" -m 0700 "$cfg" "$cfg/pi-maintenance"
+[ -s "$cfg/pi-maintenance/heartbeat-url" ] \
   || echo "Hinweis: Der externe Wächter hat noch keine Ping-URL (docs/operations.md, \"External watchdog\")"
 
 systemctl list-timers --no-pager apt-daily-upgrade.timer repo-sync.timer \

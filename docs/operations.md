@@ -103,7 +103,7 @@ updates of charts and manifests, and minor updates of the stateless helper image
 
 **Stays a manual step:**
 - Majors: tick the box in the repo's *Dependency Dashboard* issue, then review the PR.
-- Argo CD: after merging an `argo-cd` chart PR, run `host/scripts/argo-upgrade.sh` on the Pi (see
+- Argo CD: after merging an `argo-cd` chart PR, run `host/scripts/argo-upgrade.sh` as root on the Pi (see
   "`kubara bootstrap` re-enables `homer-dashboard`" above; the script resets the label).
 - k3s: Renovate bumps `K3S_VERSION` in `bootstrap.sh`; the PR contains the install command.
 - Home Assistant: merge the PR after reading the breaking changes; Argo CD rolls it out.
@@ -136,11 +136,12 @@ Setup, once:
    later) and add a check with period 1 hour, grace 1 hour and e-mail as the integration.
 2. Store the ping URL on the Pi. It stays out of the repo, because anyone who knows it can ping for the Pi.
 
+As root on the Pi (the timer runs as `aaron`, so the file belongs to `aaron`):
+
 ```bash
-mkdir -p ~/.config/pi-maintenance
-read -rp "Ping URL: " u && printf '%s\n' "$u" > ~/.config/pi-maintenance/heartbeat-url
-chmod 600 ~/.config/pi-maintenance/heartbeat-url
-sudo systemctl start pi-heartbeat.service && journalctl -u pi-heartbeat -n 5 --no-pager
+f=/home/aaron/.config/pi-maintenance/heartbeat-url
+read -rp "Ping URL: " u && (umask 077; printf '%s\n' "$u" > "$f") && chown aaron:aaron "$f"
+systemctl start pi-heartbeat.service && journalctl -u pi-heartbeat -n 5 --no-pager
 ```
 
 The check turns green with the first ping. Until the URL is stored the timer does nothing, and the weekly
@@ -150,9 +151,9 @@ report lists it as a to-do.
 
 The scripts run straight from this clone, so a merged change to a script is live after the next
 fast-forward (repo-sync, 04:15). Units, timers and the apt config are installed by
-`host/updates.sh`, which `bootstrap.sh` also calls. It is safe to re-run:
+`host/updates.sh`, which `bootstrap.sh` also calls. It is safe to re-run, as root:
 
 ```bash
-git -C ~/luna-sovereign-mesh pull --ff-only
-~/luna-sovereign-mesh/host/updates.sh
+runuser -u aaron -- git -C /home/aaron/luna-sovereign-mesh pull --ff-only   # the clone belongs to aaron
+/home/aaron/luna-sovereign-mesh/host/updates.sh
 ```

@@ -79,6 +79,10 @@ history and in the [incident postmortems](docs/incidents/).
   through their in-cluster services.
 - `scripts/make-cloud-init.sh` generates the cloud-init file for the first boot of a new Pi: SSH only with the
   YubiKey keys for root and the operator, SSH hardening from the start, no `ubuntu` user and no passwords.
+- `bootstrap.sh`, `restore.sh`, `host/updates.sh`, `host/scripts/argo-upgrade.sh` and
+  `scripts/apply-tailscale-serve.sh` run as root instead of the operator with sudo. Cluster admin, the Pi's age
+  key (`/root/.config/sops/age/keys.txt`) and kubara's `.env` are root only; the operator account keeps the
+  repository clone but no longer gets a kubeconfig.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
   reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
   the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the

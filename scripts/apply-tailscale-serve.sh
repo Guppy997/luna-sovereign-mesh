@@ -15,6 +15,8 @@
 # siehe docs/wallpanel.md.
 set -euo pipefail
 
+[ "$(id -u)" -eq 0 ] || { echo "Bitte als root ausführen" >&2; exit 1; }
+
 TRAEFIK=http://10.43.53.234:80 # gepinnte ClusterIP, siehe traefik/values.yaml
 
 declare -A SERVE=(
@@ -35,7 +37,7 @@ declare -A SERVE=(
 
 for port in "${!SERVE[@]}"; do
   echo "serve :${port} -> ${SERVE[$port]}"
-  sudo tailscale serve --bg --https="$port" "${SERVE[$port]}"
+  tailscale serve --bg --https="$port" "${SERVE[$port]}"
 done
 
 echo
