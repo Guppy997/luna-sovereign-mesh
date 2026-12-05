@@ -93,8 +93,8 @@ What it does, per part:
 | `affine` | Postgres `affine`, PVC `affine-storage` | pauses the Argo app, scales the app to 0, drops and recreates the database, replaces the PVC contents |
 | `plane` | Postgres `plane`, PVC `minio-data` | same |
 | `vaultwarden` | its data PVC | same, without a database |
-| `pwas` | `~/lern-pwa/data`, `~/fitness-pwa/data`, `~/ausrichtung/data` | stops the backend, replaces `data/`, starts it |
-| `homeassistant` | `~/homeassistant/config` | stops the container, replaces the config |
+| `pwas` | PVCs `lern-pwa-data`, `fitness-pwa-data`, `ausrichtung-data` | same as `vaultwarden`, per app, then checks the SQLite database |
+| `homeassistant` | PVC `homeassistant-config` | same as `vaultwarden` |
 | `pihole` | `/etc/pihole`, `/etc/dnsmasq.d` | stops FTL, replaces both, starts FTL |
 
 Single parts: `./restore.sh latest pihole pwas`. An older day: `./restore.sh 2026-10-20`. With the recovery key instead of the SOPS key: `AGE_IDENTITY=/path/to/recovery-key.txt ./restore.sh latest`.

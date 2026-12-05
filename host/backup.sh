@@ -83,7 +83,7 @@ pvc_path() {  # $1=namespace $2=pvc-name
 }
 
 # Konsistenter SQLite-Snapshot statt Dateikopie.
-# Alle drei SQLite-DBs hier (vaultwarden, lern-pwa, fitness-pwa) laufen im
+# Alle SQLite-DBs hier (Vaultwarden, die PWAs, Home Assistant) laufen im
 # WAL-Modus. Ein rsync/tar kopiert db, -wal und -shm zu drei verschiedenen
 # Zeitpunkten — schreibt die App dazwischen, passt der WAL nicht mehr zur
 # Basisdatei und der Restore ist im besten Fall veraltet, im schlechtesten
@@ -155,16 +155,24 @@ else
   notify default "Pi-Backup: PVC fehlt" "vaultwarden-data nicht gefunden"
 fi
 
-# ── Docker-/Host-Anwendungen ──────────────────────────────────────────────────
-# Die drei PWAs folgen demselben Muster: data/ ohne die Live-DB kopieren, dazu
-# ein konsistenter SQLite-Snapshot, alles zusammen verschlüsselt.
-# (Fitness-PWA fehlte in BEIDEN alten Skripten komplett, ergänzt 2026-07-26.)
-backup_pwa() {  # $1=name $2=db-dateiname
-  local stage
+# ── Apps im Cluster mit SQLite ────────────────────────────────────────────────
+# Die drei PWAs folgen demselben Muster: das Daten-Volume ohne die Live-DB
+# kopieren, dazu ein konsistenter SQLite-Snapshot, alles zusammen verschlüsselt.
+# Das Volume ist im Pod dort eingehängt, wo früher data/ lag (/app/data), die DB
+# liegt also im Wurzelverzeichnis des Volumes; Archivnamen wie in v1.
+# Nicht gesichert: die *-ts-state-Volumes. Den Tailscale-Zustand stellt der
+# OAuth-Client beim nächsten Start neu her.
+backup_pwa() {  # $1=name (Namespace, Archiv) $2=db-dateiname
+  local src stage
   log "$1 SQLite (verschlüsselt)..."
+  if ! src=$(pvc_path "$1" "$1-data"); then
+    log "  WARNUNG: PVC $1/$1-data nicht auflösbar — übersprungen"
+    notify default "Pi-Backup: PVC fehlt" "$1/$1-data nicht gefunden, nicht gesichert"
+    return 0
+  fi
   stage=$(mktemp -d -p "$STAGE_ROOT")
-  rsync -rlt --no-o --no-g --no-perms --exclude="$2*" "/home/aaron/$1/data/" "$stage/"
-  backup_sqlite "/home/aaron/$1/data/$2" "$stage/$2"
+  rsync -rlt --no-o --no-g --no-perms --exclude="$2*" "$src/" "$stage/"
+  backup_sqlite "$src/$2" "$stage/$2"
   enc_stage "$stage" "$1"
 }
 backup_pwa lern-pwa lern.sqlite
@@ -172,14 +180,20 @@ backup_pwa fitness-pwa fitness.sqlite
 backup_pwa ausrichtung ausrichtung.sqlite
 
 log "Home Assistant Config (verschlüsselt)..."
-stage=$(mktemp -d -p "$STAGE_ROOT")
-rsync -rlt --no-o --no-g --no-perms --exclude='*.log*' --exclude='.storage/*.corrupt*' \
-  --exclude='home-assistant_v2.db*' \
-  /home/aaron/homeassistant/config/ "$stage/"
-# Recorder-DB ebenfalls WAL-Modus (4 MB WAL bei 2 MB Basisdatei)
-backup_sqlite /home/aaron/homeassistant/config/home-assistant_v2.db \
-  "$stage/home-assistant_v2.db"
-enc_stage "$stage" homeassistant
+if ha=$(pvc_path homeassistant homeassistant-config); then
+  stage=$(mktemp -d -p "$STAGE_ROOT")
+  rsync -rlt --no-o --no-g --no-perms --exclude='*.log*' --exclude='.storage/*.corrupt*' \
+    --exclude='home-assistant_v2.db*' \
+    "$ha/" "$stage/"
+  # Recorder-DB ebenfalls WAL-Modus; fehlt sie (erster Start), gibt es nichts zu sichern
+  if [ -f "$ha/home-assistant_v2.db" ]; then
+    backup_sqlite "$ha/home-assistant_v2.db" "$stage/home-assistant_v2.db"
+  fi
+  enc_stage "$stage" homeassistant
+else
+  log "  WARNUNG: PVC homeassistant/homeassistant-config nicht auflösbar — übersprungen"
+  notify default "Pi-Backup: PVC fehlt" "homeassistant-config nicht gefunden"
+fi
 
 # Pi-hole: kritischster Dienst — DNS-Upstream für LAN, Tailnet UND Cluster
 log "Pi-hole Config + Gravity (verschlüsselt)..."
