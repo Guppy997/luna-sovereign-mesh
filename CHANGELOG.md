@@ -10,6 +10,9 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Added
 
+- `docs/v2-plan.md` with ADR 0002 and ADR 0003: plan for v2.0 (Ubuntu 26.04, new credentials everywhere,
+  post-quantum encryption, operator-only secrets with Vaultwarden as the single source of truth, restricted
+  account for the AI assistant, rebuild with one command, every app in the cluster without Docker; ADR 0004).
 - `docs/security.md`: hardware keys as the root of trust, as implemented on 3 and 4 December 2026 (two
   YubiKeys, `ed25519-sk` SSH only, `gh` token encrypted with age + `age-plugin-fido2-hmac`, approval windows),
   with its limits and the next phases. Replaces the earlier "planned hardening" section.
@@ -58,6 +61,77 @@ history and in the [incident postmortems](docs/incidents/).
 - The Homepage tile for Beszel links to `:10013`, and the `beszel` Service has a pinned ClusterIP.
 - Tailscale on the host runs 1.104.4 and is no longer pinned to 1.102.5. Since 1.104 `tailscale serve`
   only answers on `tailscale0`, see [docs/operations.md](docs/operations.md).
+- The host scripts read the tailnet name, the ntfy address and the GitHub owners from one plain file,
+  `config/site.env`, instead of eight hardcoded copies. These values are not secret.
+- SSH accepts only YubiKey-backed keys (`sk-ssh-ed25519`) with a touch on every login, and only post-quantum
+  hybrid key exchange (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`). Root may log in only with these
+  keys; `bootstrap.sh` installs root's `authorized_keys` from `keys/ssh/`. Agent and X11 forwarding are off.
+- sudo needs a YubiKey plugged into the Pi (`pam_u2f`, no password), so it cannot be used remotely; console
+  login needs password and YubiKey. `host/pam/setup-u2f.sh` removes every `NOPASSWD` entry and runs as the last
+  step of `bootstrap.sh`. Root work is done over SSH as root with the YubiKey-backed keys.
+- The AI assistant gets its own account `claude` (`host/claude-account.sh`): no password, no sudo, SSH only
+  with the YubiKey-backed keys and `restrict`. In Kubernetes it reads state through `claude-readonly`
+  (`clusters/dev/apps/ai-access/`), without logs, Secrets, `exec` or changes; logs need a root session.
+- Lern-PWA, Fitness-PWA and Ausrichtung run in the cluster (`clusters/dev/apps/<app>/`) instead of Docker
+  Compose: images from the GitHub registry pinned by digest, SQLite on a volume, own Tailscale node per app.
+  All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
+  expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
+  through their in-cluster services.
+- `scripts/make-cloud-init.sh` generates the cloud-init file for the first boot of a new Pi: SSH only with the
+  YubiKey keys for root and the operator, SSH hardening from the start, no `ubuntu` user and no passwords.
+- `bootstrap.sh`, `restore.sh`, `host/updates.sh`, `host/scripts/argo-upgrade.sh` and
+  `scripts/apply-tailscale-serve.sh` run as root instead of the operator with sudo. Cluster admin, the Pi's age
+  key (`/root/.config/sops/age/keys.txt`) and kubara's `.env` are root only; the operator account keeps the
+  repository clone but no longer gets a kubeconfig.
+- `scripts/rebuild.sh <ip>` rebuilds a freshly flashed Pi from the laptop: it waits for cloud-init, hands the Pi
+  its age key (decrypted with a YubiKey, never written to a file on the laptop), clones the repository and runs
+  `bootstrap.sh` as a service, so a dropped connection does not stop it.
+- The bootstrap logs the Pi into Tailscale with an OAuth client from `host/secrets/tailscale-oauth.yaml` (new
+  SOPS rule) instead of a browser link. The Pi becomes the tagged device `tag:pi`, whose key does not expire.
+  The CI secret check covers `host/secrets/` and `tskey-client-` secrets.
+- `restore.sh` can run right after the bootstrap: each part waits until its Argo CD application is healthy and its
+  volumes exist (at most 15 minutes), and a part that is not ready or fails is skipped instead of stopping the
+  whole restore.
+- `scripts/rebuild.sh` sends a push notification over ntfy when every Argo CD application is up, or names the ones
+  that are not. With `--restore` it also restores the data and reports which parts, if any, were skipped.
+- `docs/vm-test.md`: rebuild test in a UTM VM. `scripts/rebuild.sh` takes `BRANCH`, `TEST_LAN` and
+  `TEST_BACKUP_ROOT` for a test machine; it writes them to `/etc/luna/site.local.env`, which `config/site.env`
+  reads, so Argo CD follows that branch, UFW lets SSH in from the VM network, `restore.sh` reads the backup copy
+  and Tailscale logs in as an ephemeral node.
+- Pocket ID (passkey-only OIDC provider) as an app in the cluster, on its own Tailscale node `id`, with backup and
+  restore. Its `ENCRYPTION_KEY` is a SOPS placeholder until Phase 3.
+- Grafana and Argo CD log in through Pocket ID (group `luna-admins`); the local admin stays as break-glass. The
+  client secrets are SOPS placeholders until Pocket ID is set up. `restore.sh` treats a backup without Pocket ID
+  (older than v2) as "start empty" instead of a failure.
+- AFFiNE and Beszel can log in through Pocket ID: setup steps in `docs/security.md` (client IDs, callback URLs,
+  AFFiNE's `allowPrivateNetwork` for the tailnet issuer). Both keep the settings in their own database.
+- `scripts/laptop/vw`: the Bitwarden CLI without a stored session. It asks for the master password in the
+  terminal on every call, locks again at once and puts passwords on the clipboard for 30 seconds.
+- `docs/secrets.md`: every secret with its purpose and how to make a new value. The nine SOPS files still on the
+  v1 keys are placeholders now, encrypted to the four v2 recipients; `kubara-env-secret.yaml` has no Git token
+  and the unused `openclaw-dashboard-token` is removed.
+- Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
+  session from before the restore ends.
+- No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
+  reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
+  the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the
+  Renovate container.
+- Vaultwarden: no invitations, organisations, Send or emergency access; the admin page is off (no admin
+  token any more, its ExternalSecret and SOPS file are removed).
+- Backup and restore of the PWAs and Home Assistant read and write their cluster volumes instead of
+  the old Docker folders. Archive names stay the same; a missing volume is reported and skipped.
+- No Docker on the host any more: `bootstrap.sh` neither installs Docker nor starts Compose apps; `pi-autodeploy`,
+  the Renovate container, `check-ts-key-expiry.sh`, `host/apps*` and the user crontab are removed. The new
+  `host/scripts/repo-sync.sh` keeps the repository clone on the Pi current. Boot and weekly report check pods
+  and repo-sync instead of Docker containers and deploys.
+- Home Assistant runs in the cluster (`clusters/dev/apps/homeassistant/`, `docs/homeassistant.md`) with host
+  networking and a Kyverno exception for its namespace only. Switching the AI server on and off stays; the new
+  SSH key may run only `poweroff` as its own user there, and the AI server's host key is pinned.
+- `host/ufw.sh` reads the LAN range from `config/site.env`, so a test VM in another network works. New
+  `scripts/check-lan-exposure.py` checks from the laptop that only SSH and DNS answer from the LAN.
+- `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the
+  Pi-hole install script (v6.6) are pinned and checked against SHA-256 first. The check compares the hash
+  directly, so a malformed pinned value fails instead of passing with a warning.
 
 ### Fixed
 
@@ -70,6 +144,10 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Removed
 
+- `host/claude-sudo`: the time-limited passwordless sudo window for the AI assistant. Root now needs a YubiKey,
+  either over SSH (touch on the laptop) or for sudo (key in the Pi).
+- Beaver Habits: manifests, Argo CD application, Homepage tile, Tailscale serve port 10009, and its backup and
+  restore steps. It was no longer in use.
 - The OpenClaw gateway token in the Homepage link, together with its ExternalSecret. Links reach every
   browser that opens Homepage, the panel included.
 

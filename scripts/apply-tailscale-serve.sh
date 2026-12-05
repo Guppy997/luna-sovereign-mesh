@@ -15,6 +15,8 @@
 # siehe docs/wallpanel.md.
 set -euo pipefail
 
+[ "$(id -u)" -eq 0 ] || { echo "Bitte als root ausführen" >&2; exit 1; }
+
 TRAEFIK=http://10.43.53.234:80 # gepinnte ClusterIP, siehe traefik/values.yaml
 
 declare -A SERVE=(
@@ -27,7 +29,6 @@ declare -A SERVE=(
   [10006]=$TRAEFIK               # Vaultwarden
   [10007]=$TRAEFIK               # Affine
   [10008]=$TRAEFIK               # Beszel
-  [10009]=$TRAEFIK               # Beaver Habits
   [10010]=http://127.0.0.1:8123  # Home Assistant (Host)
   [10011]=http://127.0.0.1:8091  # Fitness-PWA (Host)
   [10012]=http://10.43.100.12:3000 # Homepage direkt ohne Traefik, fürs Wand-Tablet (gepinnte ClusterIP)
@@ -36,7 +37,7 @@ declare -A SERVE=(
 
 for port in "${!SERVE[@]}"; do
   echo "serve :${port} -> ${SERVE[$port]}"
-  sudo tailscale serve --bg --https="$port" "${SERVE[$port]}"
+  tailscale serve --bg --https="$port" "${SERVE[$port]}"
 done
 
 echo

@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
-# Meldet nach jedem Boot per ntfy, ob alles wieder läuft: Argo-CD-Apps, die
-# Docker-Container der Host-Apps, Home Assistant und Tailscale. k3s braucht nach
+# Meldet nach jedem Boot per ntfy, ob alles wieder läuft: Argo-CD-Apps, Pods,
+# Home Assistant und Tailscale. k3s braucht nach
 # einem Kaltstart auf dem Pi einige Minuten, bis alle Pods stehen; das Skript
 # wartet deshalb bis zu 15 min. Ein Neustart ohne Marker von
 # reboot-if-required.sh wird als ungeplant gemeldet (Stromausfall, Absturz).
 set -uo pipefail
 
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-NTFY_URL="http://10.43.235.81/luna-alerts"
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
 MARKER=/var/lib/pi-maintenance/reboot-planned
 DEADLINE=$(( $(date +%s) + 900 ))
 
 problems() {
-  local argo docker ts
+  local argo pods ts
   argo=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null \
     | jq -r '.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
              | "\(.metadata.name | sub("^luna-sovereign-mesh-"; "")): \(.status.sync.status)/\(.status.health.status)"') \
     || argo="Argo CD nicht erreichbar"
   [ -n "$argo" ] && printf 'Argo CD:\n%s\n' "$argo"
-  docker=$(docker ps -a --format '{{.Names}} {{.Status}}' | grep -vE ' Up .*\(healthy\)$| Up [^(]*$' || true)
-  [ -n "$docker" ] && printf 'Docker:\n%s\n' "$docker"
+  # Pods, die weder fertig (Jobs) noch laufend und bereit sind
+  pods=$(kubectl get pods -A -o json 2>/dev/null | jq -r '.items[]
+           | select(.status.phase != "Succeeded")
+           | select(.status.phase != "Running" or ([.status.containerStatuses[]?.ready] | all | not))
+           | "\(.metadata.namespace)/\(.metadata.name): \(.status.phase)"') || pods="kubectl nicht erreichbar"
+  [ -n "$pods" ] && printf 'Pods:\n%s\n' "$pods"
   curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8123/manifest.json || echo "Home Assistant antwortet nicht"
   ts=$(tailscale status --json 2>/dev/null | jq -r '.BackendState // "unbekannt"')
   [ "$ts" = Running ] || echo "Tailscale: $ts"

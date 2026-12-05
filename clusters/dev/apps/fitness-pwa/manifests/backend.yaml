@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: fitness-pwa
+  labels:
+    app.kubernetes.io/name: fitness-pwa-backend
+    app.kubernetes.io/part-of: fitness-pwa
+spec:
+  replicas: 1
+  # Recreate: SQLite auf dem Volume darf nie von zwei Pods gleichzeitig offen sein
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fitness-pwa-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fitness-pwa-backend
+        app.kubernetes.io/part-of: fitness-pwa
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000      # 'node' im node:24-slim-Image
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/guppy997/fitness-pwa-backend:v1.8.1@sha256:ecfba00f1b099f49ac4e6ab1117a168975726f3c7d26606941a013c0268f2fbc
+          env:
+            - name: TZ
+              value: Europe/Berlin
+          ports:
+            - name: http
+              containerPort: 3001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: fitness-pwa-data
+        - name: tmp
+          emptyDir: {}
+---
+# Name "backend": so erreicht das Frontend (nginx, proxy_pass http://backend:3001)
+# das Backend wie früher in Docker Compose. Die Images bleiben unverändert.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: fitness-pwa
+  labels:
+    app.kubernetes.io/part-of: fitness-pwa
+spec:
+  selector:
+    app.kubernetes.io/name: fitness-pwa-backend
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

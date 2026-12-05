@@ -35,6 +35,7 @@ runtime_settings.properties
 # Un-ignore SOPS-encrypted secrets directories (encrypted files go to Git)
 !clusters/*/secrets/
 !infrastructure/secrets/
+!host/secrets/
 # Never commit unencrypted plaintext drafts
 *.dec.yaml
 *.dec.yml
@@ -45,6 +46,9 @@ launchers/demo-e2e/edc-config.properties
 # Age private key (stored at ~/.config/sops/age/keys.txt — never in repo)
 keys.txt
 *.age
+# Ausnahme seit v2: der Pi-Schlüssel, post-quantum verschlüsselt an YubiKeys bzw. Papier (keys/README.md, ADR 0003)
+!keys/pi-identity.yubikeys.age
+!keys/pi-identity.recovery.age
 # Logs
 *.log
 test/

@@ -85,7 +85,6 @@ Kubernetes Cluster (k3s, ARM64)
 ├── Productivity
 │   ├── Plane            Project management (Jira alternative)
 │   ├── Affine           Knowledge base & docs (Notion alternative)
-│   ├── Beaver Habits    Habit tracker
 │   ├── Beszel           Lightweight server resource dashboard
 │   └── Vaultwarden      Password manager (Bitwarden-compatible)
 │
@@ -181,7 +180,7 @@ luna-sovereign-mesh/
 │   ├── operations.md                # Non-obvious operational behaviour
 │   ├── wallpanel.md                 # Wall panel: threat model, ports, provisioning
 │   └── incidents/                   # Postmortems
-└── scripts/                         # tailscale serve port map, SOPS helpers
+└── scripts/                         # rebuild from the laptop, cloud-init, tailscale serve port map, SOPS helpers
     └── wallpanel/                   # Tablet provisioning (packages, FreeKiosk)
 ```
 
@@ -228,7 +227,7 @@ In active use since June 2026 on a single node. The core platform (GitOps, zero-
 All services are reachable exclusively from inside the tailnet, routed by Traefik via host-based rules on the node's MagicDNS name.
 
 <details>
-<summary>Port map (14 ports, 17 services)</summary>
+<summary>Port map (13 ports, 16 services)</summary>
 
 | Service | Port | Notes |
 |---|---|---|
@@ -242,7 +241,6 @@ All services are reachable exclusively from inside the tailnet, routed by Traefi
 | Vaultwarden | `https://…:10006` | Password manager (Bitwarden-compatible) |
 | Affine | `https://…:10007` | Knowledge base & docs (Notion alternative) |
 | Beszel | `https://…:10008` | Lightweight server resource monitoring |
-| Beaver Habits | `https://…:10009` | Habit tracker |
 | Grafana | `…:10001/grafana` | Monitoring dashboards |
 | Prometheus | `…:10001/prometheus` | Metrics & alerting |
 | Home Assistant | `https://…:10010` | Smart home, runs on the host (port 8123) |
