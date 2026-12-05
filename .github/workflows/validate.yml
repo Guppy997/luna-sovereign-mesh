@@ -5,11 +5,13 @@ name: validate
 # synct automatisch, ein fehlerhafter PR ginge also ohne Zwischenstopp in den
 # laufenden Cluster. Diese Checks sind die einzige Stelle, an der noch jemand
 # hinschaut.
+# Seit v2 auch auf PRs gegen den Arbeitsbranch v2, damit jedes Arbeitspaket
+# geprüft ist, bevor es in v2 landet.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, v2]
   push:
-    branches: [main]
+    branches: [main, v2]
   workflow_dispatch:
 
 permissions:
