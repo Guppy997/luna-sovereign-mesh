@@ -75,9 +75,9 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W1: Clean up
 
-- [ ] One plain configuration file for the site values used by the scripts
-- [ ] Remove Beaver Habits and leftovers
-- [ ] Renovate rules for the tool versions in `bootstrap.sh`
+- [x] One plain configuration file for the site values used by the scripts
+- [x] Remove Beaver Habits and leftovers
+- [x] Renovate rules for the tool versions in `bootstrap.sh`
 
 ### W2: Keys
 

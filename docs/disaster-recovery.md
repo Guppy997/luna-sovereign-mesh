@@ -92,7 +92,7 @@ What it does, per part:
 |---|---|---|
 | `affine` | Postgres `affine`, PVC `affine-storage` | pauses the Argo app, scales the app to 0, drops and recreates the database, replaces the PVC contents |
 | `plane` | Postgres `plane`, PVC `minio-data` | same |
-| `vaultwarden`, `beaverhabits` | their data PVCs | same, without a database |
+| `vaultwarden` | its data PVC | same, without a database |
 | `pwas` | `~/lern-pwa/data`, `~/fitness-pwa/data`, `~/ausrichtung/data` | stops the backend, replaces `data/`, starts it |
 | `homeassistant` | `~/homeassistant/config` | stops the container, replaces the config |
 | `pihole` | `/etc/pihole`, `/etc/dnsmasq.d` | stops FTL, replaces both, starts FTL |

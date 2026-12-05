@@ -14,7 +14,9 @@ set -uo pipefail
 
 URL_FILE="$HOME/.config/pi-maintenance/heartbeat-url"
 # Intern über die gepinnte ClusterIP, wie alle Host-Skripte
-NTFY_HEALTH="http://10.43.235.81/v1/health"
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
+NTFY_HEALTH="$NTFY_BASE/v1/health"
 
 [ -s "$URL_FILE" ] || exit 0
 url=$(head -1 "$URL_FILE")

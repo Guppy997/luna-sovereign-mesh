@@ -183,7 +183,7 @@ A daily cron job (`/etc/cron.d/pi-backup`, 03:00) runs [`host/backup.sh`](../hos
 | PostgreSQL databases (Plane, AFFiNE) | `<app>-postgres.sql.age` (`pg_dump` via `kubectl exec`) |
 | Vaultwarden | `vaultwarden-data.tar.age` (SQLite snapshot + attachments; vault entries are additionally end-to-end encrypted by the Bitwarden clients) |
 | AFFiNE file storage and config | `affine-storage.tar.age` |
-| MinIO uploads (Plane), Beaver Habits | `minio-data.tar.age`, `beaverhabits-data.tar.age` |
+| MinIO uploads (Plane) | `minio-data.tar.age` |
 | Lern-PWA, Fitness-PWA, Ausrichtung | `<pwa>.tar.age` (SQLite snapshot + data dir) |
 | Home Assistant, Pi-hole | `homeassistant.tar.age`, `pihole.tar.age` |
 | All Kubernetes secrets | `k8s-secrets.yaml.age` |

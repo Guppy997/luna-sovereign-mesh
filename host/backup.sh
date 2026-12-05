@@ -30,7 +30,9 @@ LOG="$BACKUP_ROOT/backup.log"
 RETENTION_DAYS=14
 K3S_STORAGE="/var/lib/rancher/k3s/storage"
 KUBECTL="/usr/local/bin/kubectl"
-NTFY="http://10.43.235.81/luna-alerts"   # ntfy ClusterIP (gepinnt, s. project-luna)
+# shellcheck source=../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../config/site.env"
+NTFY="$NTFY_URL"
 
 # Empfänger aus dem Repo (keys/recipients/): Pi-Schlüssel und Papier-Schlüssel, beide
 # post-quantum (ML-KEM-768 + X25519). Die YubiKeys erreichen die Backups über den
@@ -138,9 +140,6 @@ enc_pvc affine affine-storage affine-storage
 
 log "MinIO / Plane-Uploads (verschlüsselt)..."
 enc_pvc plane minio-data minio-data
-
-log "Beaver Habits (verschlüsselt)..."
-enc_pvc beaverhabits beaverhabits-data beaverhabits-data
 
 # Vaultwarden enthält rsa_key.pem + Passwort-Hashes → verschlüsselt ablegen.
 # db.sqlite3 kommt als konsistenter Snapshot dazu, der Rest (attachments, sends,
