@@ -119,14 +119,15 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ### W6: Identity and vault
 
 - [x] Vaultwarden: invitations off, admin page off (no `ADMIN_TOKEN`; switching it on for a moment is in [security.md](security.md#vaultwarden)), no organisations, Send or emergency access. One secret less for Phase 3
-- [ ] Pocket ID with passkeys on both YubiKeys; OIDC for Grafana, Argo CD, AFFiNE, Beszel and, if supported, Plane; a break-glass admin per service, password in the vault
+- [x] Pocket ID as an app (`clusters/dev/apps/pocket-id`): pinned distroless image, SQLite on a volume, `Recreate`, its own Tailscale node `id.<tailnet>.ts.net` like the PWAs, so the passkeys are bound to an address that does not depend on the Pi's name. A pod can reach a sidecar node by its tailnet name (tested on 6 December 2026 against `lern-pwa`: HTTP 200), so the apps can use that address as the OIDC issuer. `ENCRYPTION_KEY` comes from SOPS; the placeholder is too short on purpose, so Pocket ID does not start before Phase 3
+- [ ] OIDC through Pocket ID for Grafana and Argo CD (W6.2), AFFiNE and Beszel (W6.3); a break-glass admin per service, password in the vault. Plane stays on its own login: OIDC is only in Plane's paid editions. The client secrets stay placeholders until the clients exist in Pocket ID (Phase 5.4)
 - [ ] Bitwarden CLI wrapper that unlocks only with a touch
 
 ### W7: GitHub and backups
 
 - [x] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories. kubara 0.9 insists on a Git password, so it gets the placeholder `none` and `bootstrap.sh` (and `argo-upgrade.sh`) remove the credentials from the repository secret afterwards. No `gh` and no `~/.git-credentials` on the Pi; the weekly report asks the public search API anonymously and so sees only the public repositories
 - [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
-- [ ] Pocket ID in backup and restore
+- [x] Pocket ID in backup and restore: `backup.sh` saves `pocket-id-data` like a PWA (consistent SQLite snapshot plus uploads), `restore.sh` has the part `pocket-id`. The backup opens only together with the `ENCRYPTION_KEY` from SOPS
 
 ### W8: Documentation
 

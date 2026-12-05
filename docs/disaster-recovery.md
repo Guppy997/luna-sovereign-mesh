@@ -166,6 +166,7 @@ What it does, per part:
 | `affine` | Postgres `affine`, PVC `affine-storage` | pauses the Argo app, scales the app to 0, drops and recreates the database, replaces the PVC contents |
 | `plane` | Postgres `plane`, PVC `minio-data` | same |
 | `vaultwarden` | its data PVC | same, without a database; then deletes `rsa_key*`, so Vaultwarden makes a new key pair and every old session ends (log in again everywhere) |
+| `pocket-id` | PVC `pocket-id-data` | same as `vaultwarden`; users, passkeys and OIDC clients come back, readable only with the `ENCRYPTION_KEY` from SOPS |
 | `pwas` | PVCs `lern-pwa-data`, `fitness-pwa-data`, `ausrichtung-data` | same as `vaultwarden`, per app, then checks the SQLite database |
 | `homeassistant` | PVC `homeassistant-config` | same as `vaultwarden` |
 | `pihole` | `/etc/pihole`, `/etc/dnsmasq.d` | stops FTL, replaces both, starts FTL |

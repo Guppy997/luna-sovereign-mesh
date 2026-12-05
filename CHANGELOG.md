@@ -98,6 +98,8 @@ history and in the [incident postmortems](docs/incidents/).
   `TEST_BACKUP_ROOT` for a test machine; it writes them to `/etc/luna/site.local.env`, which `config/site.env`
   reads, so Argo CD follows that branch, UFW lets SSH in from the VM network, `restore.sh` reads the backup copy
   and Tailscale logs in as an ephemeral node.
+- Pocket ID (passkey-only OIDC provider) as an app in the cluster, on its own Tailscale node `id`, with backup and
+  restore. Its `ENCRYPTION_KEY` is a SOPS placeholder until Phase 3.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
