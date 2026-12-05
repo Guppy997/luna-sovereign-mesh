@@ -1,0 +1,94 @@
+# Rebuild test in a VM
+
+Rebuilds the Pi in a virtual machine on the laptop, with the same cloud-init file, the same `scripts/rebuild.sh` and the encrypted backup copy, so the path is known to work before it is needed. It is Phase 4 of the [v2.0 plan](v2-plan.md) and, after the release, the test every three months from [ADR 0003](adr/0003-one-command-rebuild.md).
+
+The VM runs next to the real Pi and must not disturb it: it gets its own hostname (`luna-test`), a Tailscale node that disappears when the VM is off, and it never touches the USB stick.
+
+## What you need
+
+- [UTM](https://mac.getutm.app/) (`brew install --cask utm`). Not Lima: Lima brings its own cloud-init with its own user and SSH keys, so it would not test this repository's file.
+- The Ubuntu 26.04 server cloud image for ARM64 (`ubuntu-26.04-server-cloudimg-arm64.img` from `cloud-images.ubuntu.com/releases/26.04/release/`). Check it against the `SHA256SUMS` file next to it.
+- The encrypted backup copy on the laptop (Phase 1.3, folder `v2-migration`). It is encrypted to the new keys, so the VM can open it with the Pi's key.
+- One of the YubiKeys.
+
+## 1. Seed image with the cloud-init file
+
+cloud-init reads its configuration from a small disk named `cidata` (NoCloud). It holds the same `user-data` as the Pi's boot partition, only with the test hostname:
+
+```bash
+seed=$(mktemp -d)
+scripts/make-cloud-init.sh luna-test > "$seed/user-data"
+printf 'instance-id: luna-test-%s\nlocal-hostname: luna-test\n' "$(date +%s)" > "$seed/meta-data"
+hdiutil makehybrid -iso -joliet -default-volume-name cidata -o ~/luna-test-seed.iso "$seed"
+rm -rf "$seed"
+```
+
+A new `instance-id` each time makes cloud-init run again on a reused disk.
+
+## 2. VM in UTM
+
+Create a new VM: **Virtualize → Linux**, skip the installer ISO. Then in its settings:
+
+- 4 CPU cores, 8 GB memory;
+- drive: **import** the cloud image, resize it to 64 GB;
+- a second drive: removable CD, with `luna-test-seed.iso`;
+- network: **Shared Network**. Note its address range (for example `192.168.64.0/24`); it is `TEST_LAN` below.
+
+Start the VM. The console shows cloud-init at work and finally `cloud-init fertig`. Nobody can log in at the console (no passwords), by design. The VM's address is in the Mac's DHCP leases:
+
+```bash
+grep -B1 -A3 'luna-test' /var/db/dhcpd_leases
+```
+
+The first `ssh` asks to trust the host key: compare the fingerprint with the one on the VM's console.
+
+## 3. Backup copy into the VM
+
+`restore.sh latest` takes the newest folder named like a date, so the copy goes into one:
+
+```bash
+ssh root@<vm-ip> 'install -d -m 0700 /var/tmp/luna-backup'
+scp -r <copy>/v2-migration root@<vm-ip>:/var/tmp/luna-backup/2026-12-05   # touch the YubiKey
+```
+
+## 4. Rebuild
+
+Yourself, in your own terminal:
+
+```bash
+BRANCH=v2 TEST_LAN=<vm-network> TEST_BACKUP_ROOT=/var/tmp/luna-backup \
+  scripts/rebuild.sh <vm-ip> --restore
+```
+
+The three variables make it a test machine. `rebuild.sh` writes them to `/etc/luna/site.local.env` on the VM, and `config/site.env` reads that file:
+
+| Setting | Effect on the VM |
+|---|---|
+| `BRANCH=v2` | the clone and every Argo CD application follow `v2` instead of `main`; without this, Argo CD would deploy what is on `main` |
+| `TEST_LAN` | UFW lets SSH and DNS in from the VM network instead of the home network; without it, the firewall would cut the laptop off |
+| `TEST_BACKUP_ROOT` | `restore.sh` reads the copy from this folder instead of the USB stick |
+| (always) | Tailscale logs in as an ephemeral node, which disappears once the VM is off |
+
+Without the OAuth client (`host/secrets/tailscale-oauth.yaml`) the bootstrap stops once for the Tailscale login link.
+
+The push notifications go to the ntfy inside the VM, which your phone does not follow. Read the outcome on the laptop instead, or later with `scripts/rebuild.sh <vm-ip> --follow`.
+
+## 5. Check (Phase 4.3)
+
+- `kubectl -n argocd get applications` as root: every application `Synced`/`Healthy`, all on revision `v2`.
+- Data from the backup in Vaultwarden, AFFiNE and Plane (through the VM's tailnet name).
+- The AI assistant's account cannot read Secrets: `ssh claude@<vm-ip> kubectl auth can-i get secrets -A` answers `no`.
+- Root over SSH needs a touch; `ssh aaron@<vm-ip> sudo true` is refused (no YubiKey in the VM).
+- Old passwords do not work (after Phase 3, when every secret is new).
+- `scripts/check-lan-exposure.py <vm-ip>`: only SSH and DNS answer.
+
+## 6. Clean up
+
+- Delete the VM in UTM, then `~/luna-test-seed.iso`.
+- Tailscale admin console: `luna-test` disappears on its own (ephemeral). The app sidecars register their own nodes (`lern-pwa-1`, `fitness-pwa-1` and so on, because the real ones exist): delete them.
+- `ssh-keygen -R <vm-ip>`, so the next VM on that address is not refused.
+
+## What the VM cannot show
+
+- the USB stick, the nightly backup onto it and the Pi's network: checked after the switch (Phase 5.3);
+- links that use the real Pi's tailnet name (Homepage, Pi-hole, alert scripts) point at the real Pi, not at the VM.

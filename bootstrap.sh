@@ -25,6 +25,8 @@ set -Eeuo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOST="$REPO/host"
 SECRETS="$REPO/clusters/dev/secrets"
+# shellcheck source-path=SCRIPTDIR source=config/site.env
+. "$REPO/config/site.env"   # ARGO_REVISION und die Test-Overrides (docs/vm-test.md)
 OPERATOR=aaron
 OPERATOR_HOME=/home/$OPERATOR
 # Feste Pfade statt $HOME: unter systemd-run (scripts/rebuild.sh) ist $HOME nicht sicher gesetzt
@@ -291,7 +293,8 @@ tailscale_login() {
   secret=$(sops -d --extract '["client_secret"]' "$TS_OAUTH") \
     || die "$TS_OAUTH lässt sich nicht entschlüsseln"
   [[ "$secret" == tskey-client-* ]] || { rm -rf "$dir"; die "client_secret in $TS_OAUTH ist kein OAuth-Client-Secret (tskey-client-…)"; }
-  printf '%s?ephemeral=false&preauthorized=true' "$secret" > "$dir/key"
+  # Testmaschinen melden sich flüchtig an (TAILSCALE_EPHEMERAL, docs/vm-test.md): Der Knoten verschwindet nach dem Abschalten
+  printf '%s?ephemeral=%s&preauthorized=true' "$secret" "${TAILSCALE_EPHEMERAL:-false}" > "$dir/key"
   unset secret
   local rc=0
   tailscale up "${flags[@]}" --advertise-tags=tag:pi --auth-key="file:$dir/key" || rc=$?
@@ -354,6 +357,26 @@ run_kubara() {
   [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
 }
 
+# Argo CD folgt main. Auf einer Testmaschine (ARGO_REVISION aus /etc/luna/site.local.env,
+# docs/vm-test.md) stattdessen einem anderen Branch: Jede Quelle, die auf dieses Repo
+# zeigt, bekommt dann diese Revision. Fremde Quellen (Helm-Charts) bleiben, wie sie sind.
+REPO_URL=https://github.com/Guppy997/luna-sovereign-mesh.git
+on_revision() {  # Manifest auf stdin → stdout
+  if [ "$ARGO_REVISION" = main ]; then cat; return; fi
+  REV="$ARGO_REVISION" URL="$REPO_URL" \
+    yq '(.. | select(type == "!!map" and .repoURL == strenv(URL)) | .targetRevision) = strenv(REV)'
+}
+# Die ApplicationSets legt kubara aus customer-service-catalog/.../argo-cd/values.yaml an
+# (mit main). Argo CD verwaltet sich nicht selbst, ein Patch bleibt bis zum nächsten kubara.
+appsets_on_revision() {
+  [ "$ARGO_REVISION" = main ] && return 0
+  local a
+  for a in $(kubectl -n argocd get applicationsets -o name); do
+    kubectl -n argocd get "$a" -o yaml | on_revision | kubectl replace -f - >/dev/null
+  done
+  warn "Testmaschine: Argo CD folgt dem Branch $ARGO_REVISION statt main"
+}
+
 # kubara v0.9 legt das Repo-Secret immer mit Benutzer, Passwort und
 # forceHttpBasicAuth an; mit dem Platzhalter-Passwort würde GitHub ablehnen.
 # Ohne die drei Felder liest Argo CD das öffentliche Repo anonym. Merge-Patch mit
@@ -392,9 +415,10 @@ setup_cluster() {
 
   log "Applications"
   for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
-    kubectl apply -f "$f" >/dev/null
+    on_revision < "$f" | kubectl apply -f - >/dev/null
     ok "$(basename "$f" -application.yaml)"
   done
+  appsets_on_revision
 
   log "Tailscale Serve"
   bash "$REPO/scripts/apply-tailscale-serve.sh" >/dev/null

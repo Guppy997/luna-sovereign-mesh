@@ -94,6 +94,10 @@ history and in the [incident postmortems](docs/incidents/).
   whole restore.
 - `scripts/rebuild.sh` sends a push notification over ntfy when every Argo CD application is up, or names the ones
   that are not. With `--restore` it also restores the data and reports which parts, if any, were skipped.
+- `docs/vm-test.md`: rebuild test in a UTM VM. `scripts/rebuild.sh` takes `BRANCH`, `TEST_LAN` and
+  `TEST_BACKUP_ROOT` for a test machine; it writes them to `/etc/luna/site.local.env`, which `config/site.env`
+  reads, so Argo CD follows that branch, UFW lets SSH in from the VM network, `restore.sh` reads the backup copy
+  and Tailscale logs in as an ephemeral node.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
