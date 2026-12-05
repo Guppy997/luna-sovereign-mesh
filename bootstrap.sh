@@ -23,6 +23,13 @@ export KUBECONFIG="$HOME/.kube/config"
 
 # Versionen fest gepinnt; Renovate schlägt neue Releases als PR vor (renovate.json, custom.regex)
 K3S_VERSION="v1.37.2+k3s1"
+# Zwei Prüfsummen für k3s: das Installationsskript aus dem Git-Tag und das Programm aus dem Release
+K3S_INSTALL_SHA256="ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
+K3S_SHA256="a779ccf1e5e2e33a62f5a29c2f1c0bbf99431e100579d4c10f0aa0742a6aa84b"
+# Pi-hole: nur das Installationsskript ist fest. Es lädt Pi-hole selbst, die Weboberfläche und FTL
+# jeweils in der neuesten Version nach (siehe docs/v2-plan.md, "Limits that stay").
+PIHOLE_VERSION="v6.6"
+PIHOLE_INSTALL_SHA256="4627fc5209064039a3b2ee615119db93b2c9ca8f9d69dea7967b7fdf67df71c8"
 # Tailscale nicht gepinnt: aktuelle stable-Version, danach Auto-Update (setup_tailscale)
 SOPS_VERSION="v3.13.3"
 SOPS_SHA256="53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77"
@@ -48,10 +55,16 @@ trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
 codename() { (. /etc/os-release && echo "$VERSION_CODENAME"); }
 
 # Lädt $1 nach $2 und bricht ab, wenn die SHA-256 nicht $3 ist. Nichts wird vor der Prüfung ausgeführt oder entpackt.
+# Direkter Vergleich statt sha256sum -c: manche Varianten werten eine falsch geformte Prüfsumme
+# (Tippfehler, falsche Länge) nur als Warnung und melden trotzdem Erfolg.
 fetch_verified() {  # $1=url $2=datei $3=sha256
+  local actual
   curl -fsSL -o "$2" "$1"
-  printf '%s  %s\n' "$3" "$2" | sha256sum -c --quiet - >/dev/null 2>&1 \
-    || { rm -f "$2"; die "Prüfsumme falsch: $1 (erwartet $3)"; }
+  actual=$(sha256sum "$2" | cut -d' ' -f1)
+  if ! [[ "$3" =~ ^[0-9a-f]{64}$ && "$actual" == "$3" ]]; then
+    rm -f "$2"
+    die "Prüfsumme falsch: $1 (erwartet $3, bekommen $actual)"
+  fi
 }
 
 install_bin() {  # $1=ziel $2=url $3=sha256
@@ -147,7 +160,17 @@ install_packages() {
 
   sudo install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
   if [ "$(k3s --version 2>/dev/null | awk 'NR==1{print $3}')" != "$K3S_VERSION" ]; then
-    curl -sfL https://get.k3s.io | sudo INSTALL_K3S_VERSION="$K3S_VERSION" sh -s - server
+    # Skript und Programm geprüft laden; das Skript lädt dann selbst nichts mehr nach.
+    local k3s_tmp k3s_tag
+    k3s_tmp=$(mktemp -d)
+    k3s_tag=${K3S_VERSION//+/%2B}
+    fetch_verified "https://raw.githubusercontent.com/k3s-io/k3s/$k3s_tag/install.sh" \
+      "$k3s_tmp/install.sh" "$K3S_INSTALL_SHA256"
+    fetch_verified "https://github.com/k3s-io/k3s/releases/download/$k3s_tag/k3s-arm64" \
+      "$k3s_tmp/k3s" "$K3S_SHA256"
+    sudo install -m 0755 "$k3s_tmp/k3s" /usr/local/bin/k3s
+    sudo INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$k3s_tmp/install.sh" server
+    rm -rf "$k3s_tmp"
   fi
   mkdir -p "$HOME/.kube"
   sudo install -o aaron -g aaron -m 0600 /etc/rancher/k3s/k3s.yaml "$KUBECONFIG"
@@ -252,7 +275,12 @@ setup_dns() {
     # Der unbeaufsichtigte Installer übernimmt eine vorhandene pihole.toml und
     # schaltet den Stub-Listener von systemd-resolved selbst ab.
     sudo install -D -m 0644 "$HOST/pihole/pihole.base.toml" /etc/pihole/pihole.toml
-    curl -sSL https://install.pi-hole.net | sudo PIHOLE_SKIP_OS_CHECK=true bash /dev/stdin --unattended
+    local pihole_tmp
+    pihole_tmp=$(mktemp)
+    fetch_verified "https://raw.githubusercontent.com/pi-hole/pi-hole/$PIHOLE_VERSION/automated%20install/basic-install.sh" \
+      "$pihole_tmp" "$PIHOLE_INSTALL_SHA256"
+    sudo PIHOLE_SKIP_OS_CHECK=true bash "$pihole_tmp" --unattended
+    rm -f "$pihole_tmp"
   fi
   ok "Pi-hole $(pihole version 2>/dev/null | grep -oE 'FTL version is v[0-9.]+' | awk '{print $NF}') (Listen, Hosts, Passwort kommen per restore.sh)"
 }
