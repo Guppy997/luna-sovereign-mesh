@@ -148,10 +148,10 @@
       "prBodyNotes": ["**Nach dem Merge:** auf dem Pi `~/luna-sovereign-mesh/host/scripts/argo-upgrade.sh` ausführen. Argo CD verwaltet sich nicht selbst, ohne `kubara bootstrap` ändert sich im Cluster nichts."]
     },
     {
-      "description": "Home Assistant läuft per Docker Compose auf dem Host. pi-autodeploy spielt die neue Version nach dem Merge ein; HA-Releases haben Breaking Changes, deshalb nie automatisch",
+      "description": "Home Assistant läuft im Cluster (clusters/dev/apps/homeassistant). Argo CD rollt die neue Version nach dem Merge aus; HA-Releases haben Breaking Changes, deshalb nie automatisch",
       "matchPackageNames": ["ghcr.io/home-assistant/home-assistant"],
       "automerge": false,
-      "prBodyNotes": ["Vor dem Merge die Breaking Changes im [Release-Blog](https://www.home-assistant.io/blog/categories/release-notes/) prüfen. Nach dem Merge zieht pi-autodeploy (04:15) die Version nach und meldet sich per ntfy."]
+      "prBodyNotes": ["Vor dem Merge die Breaking Changes im [Release-Blog](https://www.home-assistant.io/blog/categories/release-notes/) prüfen. Nach dem Merge rollt Argo CD die Version aus (Recreate: Home Assistant ist kurz weg). Image und initContainer nutzen dasselbe Image, beide Zeilen müssen sich ändern."]
     },
     {
       "description": "Group all kube-prometheus-stack updates",
