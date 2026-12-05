@@ -93,7 +93,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [ ] Root only through SSH with the YubiKey-backed keys (`PermitRootLogin prohibit-password`, root's `authorized_keys` contains only the two `sk` keys); every root session needs a touch on the laptop. FIDO2 is not forwarded over SSH, so `pam_u2f` cannot guard a remote `sudo`
 - [ ] No sudo rights for anyone remotely; `pam_u2f` only for the local console, with a YubiKey plugged into the Pi
 - [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); root only inside an approval window that the operator opens with a touch
-- [ ] Every download in `bootstrap.sh` checked against a pinned SHA-256 before it runs or is unpacked (done for sops, age, yq, kubara and beszel-agent); the k3s and Pi-hole installers are still piped into a root shell and get the same treatment: pinned to a tagged version and checked
+- [x] Every program and installer that `bootstrap.sh` downloads is checked against a pinned SHA-256 before it runs or is unpacked: sops, age, yq, kubara, beszel-agent, the k3s install script and binary, the Pi-hole install script. Nothing is piped into a shell any more. Not pinned, because nothing of it runs: the Tailscale apt key and source list (apt checks the packages against that key) and the DNS root hints (DNSSEC checks the answers)
 - [ ] Firewall and unattended upgrades as in v1; with Docker gone, UFW also covers host-network apps (Home Assistant's port 8123 stays closed to the LAN unless a device needs it)
 
 ### W4: One runtime (ADR 0004)
@@ -172,4 +172,5 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - **Tailscale/WireGuard** uses Curve25519 for its key exchange and offers no post-quantum option yet.
 - **Signatures** (SSH keys, YubiKey, passkeys, GitHub) are not post-quantum. A recorded signature cannot be reused later, so this matters only once a quantum computer exists; then the keys are replaced.
+- **Pi-hole's installer** is pinned and checked, but it fetches Pi-hole's own code and web interface with `git clone` and the FTL binary from the latest release; FTL is checked only against a SHA-1 from the same source. A full pin would need a package or a container, and Pi-hole stays native on the host.
 - The limits of [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md) remain: the key has no display, and malware running as the operator can use an open approval window.

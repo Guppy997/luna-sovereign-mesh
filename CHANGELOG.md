@@ -66,6 +66,9 @@ history and in the [incident postmortems](docs/incidents/).
 - SSH accepts only YubiKey-backed keys (`sk-ssh-ed25519`) with a touch on every login, and only post-quantum
   hybrid key exchange (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`). Root may log in only with these
   keys; `bootstrap.sh` installs root's `authorized_keys` from `keys/ssh/`. Agent and X11 forwarding are off.
+- `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the
+  Pi-hole install script (v6.6) are pinned and checked against SHA-256 first. The check compares the hash
+  directly, so a malformed pinned value fails instead of passing with a warning.
 
 ### Fixed
 
