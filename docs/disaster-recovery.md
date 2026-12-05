@@ -203,6 +203,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 
 ## Not covered, and known limits
 
+- **Rehearse in a VM:** [vm-test.md](vm-test.md) rebuilds the Pi in a VM on the laptop, from the same cloud-init file and the backup copy.
 - **Not rehearsed end to end.** `bootstrap.sh` and `restore.sh` are checked with `bash -n`, shellcheck and a dry-run against the real stick, but have not yet rebuilt a Pi from scratch. Rehearse on a spare SD card before relying on them.
 - **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.

@@ -143,7 +143,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ## Phase 4: Rebuild test in a VM on the laptop
 
-- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi
+- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi. Prepared: [docs/vm-test.md](vm-test.md) (UTM, seed image, backup copy, clean-up); `BRANCH`, `TEST_LAN` and `TEST_BACKUP_ROOT` for `rebuild.sh` make Argo CD follow `v2`, let SSH in from the VM network, read the backup copy instead of the stick and log Tailscale in as an ephemeral node. The real Phase 4 runs after W6 and Phase 3: until then nine SOPS files are still encrypted to the v1 keys
 - [ ] 4.2 Rebuild with one command; restore from the copy on the laptop
 - [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, root over SSH needs a YubiKey touch, remote `sudo` is refused, old passwords do not work
 - [ ] 4.4 Fix, repeat; afterwards delete the VM, its data and its node in the tailnet

@@ -6,7 +6,13 @@
 #   scripts/rebuild.sh <ip-oder-name>            Schlüssel übertragen, Bootstrap starten, Ausgabe zeigen
 #   scripts/rebuild.sh <ip-oder-name> --restore  danach auch die Daten vom Stick zurückspielen
 #   scripts/rebuild.sh <ip-oder-name> --follow   nur wieder an einen laufenden Bootstrap anhängen
-#   BRANCH=v2 scripts/rebuild.sh <ip>            anderen Branch klonen (VM-Test vor dem Release)
+#
+# Testmaschine (VM-Test, docs/vm-test.md), alles optional:
+#   BRANCH=v2                         Klon und Argo CD folgen diesem Branch statt main
+#   TEST_LAN=192.168.64.0/24          Netz der VM statt des Heimnetzes (UFW lässt SSH daraus zu)
+#   TEST_BACKUP_ROOT=/var/tmp/backup  Backup-Ordner auf der VM statt des USB-Sticks
+# Ist eines gesetzt, schreibt das Skript /etc/luna/site.local.env auf die Maschine
+# (config/site.env liest sie). Ohne alle drei wird die Datei entfernt: Der echte Pi hat sie nie.
 #
 # Nur selbst im eigenen Terminal ausführen, nie durch den KI-Assistenten: Hier wird
 # der Pi-Schlüssel entschlüsselt.
@@ -53,6 +59,12 @@ case "${2:-}" in
 esac
 [ $# -le 2 ] || die "Nur eine Option: --restore oder --follow"
 [[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || die "ungültiger Branch: $BRANCH"
+TEST_LAN=${TEST_LAN:-}
+TEST_BACKUP_ROOT=${TEST_BACKUP_ROOT:-}
+[ -z "$TEST_LAN" ] || [[ "$TEST_LAN" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$ ]] \
+  || die "TEST_LAN ist kein Netz wie 192.168.64.0/24: $TEST_LAN"
+[ -z "$TEST_BACKUP_ROOT" ] || [[ "$TEST_BACKUP_ROOT" =~ ^/[A-Za-z0-9._/-]+$ ]] \
+  || die "TEST_BACKUP_ROOT muss ein absoluter Pfad sein: $TEST_BACKUP_ROOT"
 
 for c in ssh age age-keygen age-plugin-fido2-hmac; do
   command -v "$c" >/dev/null || die "$c fehlt auf dem Laptop"
@@ -155,6 +167,20 @@ else
 fi
 echo "    ok: $(as_aaron git -C "$clone" log -1 --format='%h %s')"
 EOF
+
+# ── Testmaschine ─────────────────────────────────────────────────────────────
+if [ "$BRANCH" != main ] || [ -n "$TEST_LAN" ] || [ -n "$TEST_BACKUP_ROOT" ]; then
+  log "Testmaschine: /etc/luna/site.local.env"
+  {
+    echo "# Von scripts/rebuild.sh geschrieben, nur auf Testmaschinen (docs/vm-test.md)"
+    echo "ARGO_REVISION=$BRANCH"
+    echo "TAILSCALE_EPHEMERAL=true"
+    [ -z "$TEST_LAN" ] || echo "SITE_LAN=$TEST_LAN"
+    [ -z "$TEST_BACKUP_ROOT" ] || echo "BACKUP_ROOT=$TEST_BACKUP_ROOT"
+  } | on_pi 'install -d -m 0755 /etc/luna && cat > /etc/luna/site.local.env && chmod 0644 /etc/luna/site.local.env && sed "s/^/    /" /etc/luna/site.local.env'
+else
+  on_pi 'rm -f /etc/luna/site.local.env'
+fi
 
 # ── Bootstrap ────────────────────────────────────────────────────────────────
 log "Bootstrap starten (Dienst $UNIT)$([ ${#RUN_ARGS[@]} -gt 0 ] && echo ', danach Restore')"

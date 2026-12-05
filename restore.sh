@@ -26,7 +26,9 @@
 # braucht man VOR dem Restore, siehe docs/disaster-recovery.md).
 set -Eeuo pipefail
 
-BACKUP_ROOT=/mnt/backup
+# shellcheck source-path=SCRIPTDIR source=config/site.env
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config/site.env"   # BACKUP_ROOT auf Testmaschinen
+BACKUP_ROOT=${BACKUP_ROOT:-/mnt/backup}
 K3S_STORAGE=/var/lib/rancher/k3s/storage
 IDENTITY=${AGE_IDENTITY:-/root/.config/sops/age/keys.txt}
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
@@ -56,7 +58,11 @@ done
 [[ "$WAIT_MIN" =~ ^[0-9]+$ ]] || die "RESTORE_WAIT_MIN muss eine Zahl sein (Minuten)"
 
 [ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
-mountpoint -q "$BACKUP_ROOT" || die "$BACKUP_ROOT ist nicht gemountet (Stick eingesteckt? mount /mnt/backup)"
+if [ "$BACKUP_ROOT" = /mnt/backup ]; then
+  mountpoint -q "$BACKUP_ROOT" || die "$BACKUP_ROOT ist nicht gemountet (Stick eingesteckt? mount /mnt/backup)"
+else
+  [ -d "$BACKUP_ROOT" ] || die "Backup-Ordner $BACKUP_ROOT fehlt (Testmaschine, docs/vm-test.md)"
+fi
 if [ "$WHEN" = latest ]; then
   DIR=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' | sort | tail -1)
 else
