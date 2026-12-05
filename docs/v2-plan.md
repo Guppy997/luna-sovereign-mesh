@@ -108,7 +108,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W5: Rebuild with one command (ADR 0003)
 
-- [ ] cloud-init file: first boot sets up SSH with the YubiKey keys for root and the operator, and waits
+- [x] cloud-init file: first boot sets up SSH with the YubiKey keys for root and the operator, and waits. Generated from the repository by [`scripts/make-cloud-init.sh`](../scripts/make-cloud-init.sh) (keys, SSH hardening, hostname; another hostname for the VM test), so nothing is kept twice; checked with `cloud-init schema`. No `ubuntu` user, no passwords; the host key is checked against the fingerprint on the Pi's screen
 - [ ] One command on the laptop: decrypts the Pi key with a YubiKey (PIN if needed), connects as root, stores the key and starts the bootstrap
 - [ ] Tailscale login with an OAuth client from SOPS
 - [ ] Hailo driver, `tailscale serve` map and Home Assistant base configuration in the bootstrap
