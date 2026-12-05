@@ -80,6 +80,104 @@ kyverno-policies:
               - cluster-health-digest-*
             namespaces:
               - automation
+    # Home Assistant (namespace homeassistant) braucht das Host-Netzwerk: Geräte im
+    # Heimnetz finden (mDNS, SSDP) und Wake-on-LAN senden. Daraus folgen Host-Ports.
+    # Das Image startet als root (s6-overlay) und schreibt beim Start ins eigene
+    # Dateisystem, daher auch kein readOnlyRootFilesystem. Rechte-Ausweitung bleibt
+    # verboten. Helm ersetzt Listen komplett, deshalb sind die Managed-Defaults
+    # (managed-service-catalog/helm/kyverno-policies/values.yaml) mitkopiert.
+    disallow-host-namespaces:
+      any:
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - kube-prometheus-stack-prometheus-node-exporter-*
+            namespaces:
+              - kube-prometheus-stack
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - metallb-speaker-*
+            namespaces:
+              - metallb
+        - resources:
+            kinds:
+              - Pod
+            namespaces:
+              - kube-system
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - homeassistant-*
+            namespaces:
+              - homeassistant
+    disallow-host-ports:
+      any:
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - kube-prometheus-stack-prometheus-node-exporter-*
+            namespaces:
+              - kube-prometheus-stack
+        - resources:
+            kinds:
+              - Pod
+            namespaces:
+              - kube-system
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - metallb-speaker-*
+            namespaces:
+              - metallb
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - homeassistant-*
+            namespaces:
+              - homeassistant
+    require-readonly-root-filesystem:
+      any:
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - traefik-*
+            namespaces:
+              - traefik
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - kube-prometheus-stack-grafana-*
+            namespaces:
+              - kube-prometheus-stack
+        - resources:
+            kinds:
+              - Pod
+            namespaces:
+              - kube-system
+              - longhorn
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - metallb-speaker-*
+            namespaces:
+              - metallb
+        - resources:
+            kinds:
+              - Pod
+            names:
+              - homeassistant-*
+            namespaces:
+              - homeassistant
     # Managed-Defaults mitkopiert (s.o.); zusätzlich: kyverno-migrate-resources
     # ist ein Upstream-Helm-Hook-Job ohne konfigurierbare Limits
     require-requests-limits:

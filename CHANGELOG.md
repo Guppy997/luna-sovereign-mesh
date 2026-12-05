@@ -77,6 +77,9 @@ history and in the [incident postmortems](docs/incidents/).
   All PWA sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that
   expire. The Luna PWA pulls its images from the registry instead of local builds. Homepage checks the PWAs
   through their in-cluster services.
+- Home Assistant runs in the cluster (`clusters/dev/apps/homeassistant/`, `docs/homeassistant.md`) with host
+  networking and a Kyverno exception for its namespace only. Switching the AI server on and off stays; the new
+  SSH key may run only `poweroff` as its own user there, and the AI server's host key is pinned.
 - `host/ufw.sh` reads the LAN range from `config/site.env`, so a test VM in another network works. New
   `scripts/check-lan-exposure.py` checks from the laptop that only SSH and DNS answer from the LAN.
 - `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the

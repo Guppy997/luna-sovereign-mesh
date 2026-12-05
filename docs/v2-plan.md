@@ -101,7 +101,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] Lern-PWA, Fitness-PWA and Ausrichtung as apps in the cluster, data on volumes. Each keeps its own Tailscale node and hostname (sidecar, as the Luna PWA already did), not a `tailscale serve` port: Android WebAPKs tell apps apart by hostname only. All sidecars, the Luna PWA's included, log in with one Tailscale OAuth client, which does not expire; a rebuild with empty volumes needs no new key. Deployments use `Recreate`, so SQLite and the Tailscale state are never open twice
 - [x] GitHub Actions in the app repositories build pinned images into the GitHub registry (`images.yml`). Images follow their repository: public for lern-pwa and fitness-pwa, private for ausrichtung and luna-pwa. The cluster pulls with a read-only token from SOPS (kubara's `image-pull-secret`, given to every namespace labelled for this project), and every Deployment references it
 - [x] luna-pwa and luna-adapter from the registry instead of local builds
-- [ ] Home Assistant in the cluster with host networking
+- [x] Home Assistant in the cluster with host networking ([docs/homeassistant.md](homeassistant.md)): pinned image, configuration on a volume, base configuration copied only on the first start, no `/run/dbus`. Kyverno exception for its namespace only (host network, host ports, writable root filesystem; privilege escalation stays forbidden). Switching the AI server on (Wake-on-LAN) and off (SSH) stays; the new key may run only `poweroff` as its own user on the AI server, and the AI server's host key is pinned
 - [ ] Renovate as the GitHub app instead of a container with a token on the Pi
 - [ ] Remove `pi-autodeploy`, Docker and everything that installed or used them
 
@@ -136,7 +136,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] 3.1 Vaultwarden on the **old** Pi, done before Phase 1: organisations replaced by folders and deleted, emergency access removed, KDF Argon2id (64 MiB, 6 iterations, 4 threads), FIDO2 on both YubiKeys with the recovery code on paper, new master password (six-word passphrase) with the account encryption key rotated
 - [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for
 - [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
-- [ ] 3.4 New tokens: registry read token (`docker-config`, `read:packages` only), Tailscale OAuth client (`tailscale-pwa-oauth`, scope `auth_keys`, tag `tag:pwa-sidecar`); the assistant names the exact settings
+- [ ] 3.4 New tokens: registry read token (`docker-config`, `read:packages` only), Tailscale OAuth client (`tailscale-pwa-oauth`, scope `auth_keys`, tag `tag:pwa-sidecar`), SSH key for switching off the AI server (`homeassistant-kiserver-ssh`); the assistant names the exact settings
 
 ## Phase 4: Rebuild test in a VM on the laptop
 
@@ -151,7 +151,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
 - [ ] 5.3 Check what the VM could not: Hailo, backup stick, network
 - [ ] 5.4 Pocket ID: passkeys on both YubiKeys
-- [ ] 5.5 Home Assistant is ready to be set up
+- [ ] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md))
 
 **Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.
 
