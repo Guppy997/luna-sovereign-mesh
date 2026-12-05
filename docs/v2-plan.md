@@ -37,7 +37,7 @@ Decisions behind it:
 
 | Data | v2.0 |
 |---|---|
-| Vaultwarden | new master password and YubiKeys on the **old** Pi first, then restored; `rsa_key.pem` is not restored, so every old session ends |
+| Vaultwarden | new master password and YubiKeys on the **old** Pi first, then restored; `rsa_key.pem` is not restored, so every old session ends (`restore.sh` deletes `rsa_key*` on every restore) |
 | AFFiNE (database, files) | restored |
 | Plane (database, uploads) | restored |
 | Lern-PWA, Fitness-PWA, Ausrichtung | restored into volumes in the cluster |

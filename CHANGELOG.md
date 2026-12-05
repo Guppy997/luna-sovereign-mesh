@@ -92,6 +92,8 @@ history and in the [incident postmortems](docs/incidents/).
 - `restore.sh` can run right after the bootstrap: each part waits until its Argo CD application is healthy and its
   volumes exist (at most 15 minutes), and a part that is not ready or fails is skipped instead of stopping the
   whole restore.
+- Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
+  session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
   reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
   the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the
