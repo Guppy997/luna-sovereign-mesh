@@ -62,14 +62,14 @@ Decisions behind it:
 - Backups are encrypted to the Pi key and the paper key only, both native post-quantum age recipients. The YubiKeys reach the backups through the Pi key. Backups then do not depend on the plugin at all.
 - SOPS is not affected: it encrypts its data key to each recipient separately.
 
-## Phase 1: Secure the data (assistant, with approval)
+## Phase 1: Secure the data (assistant, with approval) — done 5 December 2026
 
 Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so the copy already holds the new state.
 
-- [ ] 1.1 Folder `v2-migration` on the backup stick: the archives to keep, decrypted with the old key and re-encrypted to the new recipients in one stream, no plaintext on disk
-- [ ] 1.2 Check that each archive opens with YubiKey 1 and with YubiKey 2
-- [ ] 1.3 Encrypted copy on the laptop (about 335 MB)
-- [ ] 1.4 The backup cleanup never touches the folder
+- [x] 1.1 Folder `v2-migration` on the backup stick: the archives to keep, decrypted with the old key and re-encrypted to the new recipients in one stream, no plaintext on disk
+- [x] 1.2 Each archive opens through the Pi key (unlocked with a YubiKey); decrypted sizes match the source backup byte for byte
+- [x] 1.3 Encrypted copy on the laptop (about 335 MB)
+- [x] 1.4 The backup cleanup only removes folders named `20*`, so `v2-migration` stays
 
 ## Phase 2: Rebuild the repository (one pull request per workstream into `v2`)
 
@@ -132,7 +132,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ## Phase 3: New secrets (operator)
 
-- [ ] 3.1 Vaultwarden on the **old** Pi: new master password, YubiKey 1 and YubiKey 2 as second factor. Done **before Phase 1**
+- [x] 3.1 Vaultwarden on the **old** Pi, done before Phase 1: organisations replaced by folders and deleted, emergency access removed, KDF Argon2id (64 MiB, 6 iterations, 4 threads), FIDO2 on both YubiKeys with the recovery code on paper, new master password (six-word passphrase) with the account encryption key rotated
 - [ ] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for
 - [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
 - [ ] 3.4 New tokens: registry read token, Tailscale OAuth client; the assistant names the exact settings
