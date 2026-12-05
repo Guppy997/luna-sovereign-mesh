@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: ausrichtung
+  labels:
+    app.kubernetes.io/name: ausrichtung-backend
+    app.kubernetes.io/part-of: ausrichtung
+spec:
+  replicas: 1
+  # Recreate: SQLite auf dem Volume darf nie von zwei Pods gleichzeitig offen sein
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ausrichtung-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ausrichtung-backend
+        app.kubernetes.io/part-of: ausrichtung
+    spec:
+      imagePullSecrets:
+        - name: image-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000      # 'node' im node:24-slim-Image
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/guppy997/ausrichtung-backend:v1.1.0@sha256:1567a46c53c1fc209274ee45cbdcdeff5c3237dd498a70a34509c873ab907c12
+          env:
+            - name: TZ
+              value: Europe/Berlin
+          ports:
+            - name: http
+              containerPort: 3001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ausrichtung-data
+        - name: tmp
+          emptyDir: {}
+---
+# Name "backend": so erreicht das Frontend (nginx, proxy_pass http://backend:3001)
+# das Backend wie früher in Docker Compose. Die Images bleiben unverändert.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: ausrichtung
+  labels:
+    app.kubernetes.io/part-of: ausrichtung
+spec:
+  selector:
+    app.kubernetes.io/name: ausrichtung-backend
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

@@ -99,15 +99,11 @@ What it does, per part:
 
 Single parts: `./restore.sh latest pihole pwas`. An older day: `./restore.sh 2026-10-20`. With the recovery key instead of the SOPS key: `AGE_IDENTITY=/path/to/recovery-key.txt ./restore.sh latest`.
 
-### 7. Tailscale sidecars of the host apps
+### 7. Tailscale nodes of the PWAs
 
-Lern-PWA, Fitness-PWA and Ausrichtung each run a Tailscale sidecar with its own auth key in `~/<app>/.env`. Create a new key in the admin console (tag `tag:pwa-sidecar`), write it as `TS_AUTHKEY=…` into each `.env` (mode 0600), then run `docker compose up -d` in each folder. The Luna PWA sidecar in the cluster uses the key from `clusters/dev/secrets/luna-pwa-luna-pwa-ts-authkey.yaml`. If that key has expired, put a new one in the secret and re-export it:
+Lern-PWA, Fitness-PWA, Ausrichtung and the Luna PWA each run in the cluster with a Tailscale sidecar, so every app keeps its own hostname (`<app>.<tailnet>.ts.net`). All sidecars log in with one Tailscale OAuth client (tag `tag:pwa-sidecar`) from `clusters/dev/secrets/external-secrets-tailscale-pwa-oauth.yaml`. An OAuth client does not expire, so a rebuild with empty volumes needs no new key. If the client was revoked, create a new one (scope `auth_keys`, tag `tag:pwa-sidecar`) and enter its secret with `sops edit`.
 
-```bash
-kubectl -n luna-pwa create secret generic luna-pwa-ts-authkey --from-file=authkey=/path/to/keyfile \
-  --dry-run=client -o yaml | kubectl apply -f -
-scripts/export-secret.sh luna-pwa luna-pwa-ts-authkey
-```
+Before a rebuild on new hardware, delete the old nodes in the Tailscale admin console; otherwise the new ones get a suffix (`lern-pwa-1`).
 
 ### 8. Check
 
