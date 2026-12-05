@@ -92,7 +92,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] SSH: only `sk-ssh-ed25519` keys; key exchange only `mlkem768x25519-sha256` and `sntrup761x25519-sha512` (both post-quantum hybrid); no passwords
 - [ ] Root only through SSH with the YubiKey-backed keys (`PermitRootLogin prohibit-password`, root's `authorized_keys` contains only the two `sk` keys); every root session needs a touch on the laptop. FIDO2 is not forwarded over SSH, so `pam_u2f` cannot guard a remote `sudo`
 - [x] No sudo rights for anyone remotely; `pam_u2f` only for the local console, with a YubiKey plugged into the Pi: sudo needs the key in the Pi (no password), console login needs password and key, every `NOPASSWD` entry is removed, `claude-sudo` is gone ([`host/pam/setup-u2f.sh`](../host/pam/setup-u2f.sh)). The YubiKeys are registered once for the fixed origin `pam://luna` (`keys/pam/u2f_keys`). `bootstrap.sh` and `restore.sh` still call `sudo` many times, so they run as root from W5 on
-- [ ] Account for the AI assistant: no sudo; Kubernetes role `view` (no Secrets, no `exec`, `attach`, `port-forward`, no creating pods); root only inside an approval window that the operator opens with a touch
+- [x] Account for the AI assistant (`claude`, [`host/claude-account.sh`](../host/claude-account.sh)): no password, no sudo, no `docker` group, no system logs; SSH only with the YubiKey-backed keys and `restrict` (no forwarding, no terminal). Kubernetes role `claude-readonly` ([`ai-access`](../clusters/dev/apps/ai-access/manifests/claude-readonly.yaml)): read state, but no logs, no Secrets, no `exec`, `attach`, `port-forward`, no changes. Not the built-in `view`, because that allows `pods/log`. Logs and everything else that needs root: as root over SSH, only after a touch on the YubiKey
 - [x] Every program and installer that `bootstrap.sh` downloads is checked against a pinned SHA-256 before it runs or is unpacked: sops, age, yq, kubara, beszel-agent, the k3s install script and binary, the Pi-hole install script. Nothing is piped into a shell any more. Not pinned, because nothing of it runs: the Tailscale apt key and source list (apt checks the packages against that key) and the DNS root hints (DNSSEC checks the answers)
 - [ ] Firewall and unattended upgrades as in v1; with Docker gone, UFW also covers host-network apps (Home Assistant's port 8123 stays closed to the LAN unless a device needs it)
 
@@ -161,7 +161,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [ ] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey
 - [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`
 - [ ] 6.4 After two stable weeks: delete `v2-migration` and the copy on the laptop; retire the old recovery key
-- [ ] 6.5 Weekly security check through ntfy; rebuild test in a VM every three months
+- [ ] 6.5 Weekly security check through ntfy, including a scan of the logs for known token patterns; rebuild test in a VM every three months
 
 ## Not in v2.0
 
@@ -172,5 +172,6 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - **Tailscale/WireGuard** uses Curve25519 for its key exchange and offers no post-quantum option yet.
 - **Signatures** (SSH keys, YubiKey, passkeys, GitHub) are not post-quantum. A recorded signature cannot be reused later, so this matters only once a quantum computer exists; then the keys are replaced.
+- **Logs can contain secrets** when a service prints them. The assistant's account cannot read logs; a root session (touch on the YubiKey) can. A weekly scan of the logs for known token patterns, reported through ntfy, is part of the weekly security check (6.5).
 - **Pi-hole's installer** is pinned and checked, but it fetches Pi-hole's own code and web interface with `git clone` and the FTL binary from the latest release; FTL is checked only against a SHA-1 from the same source. A full pin would need a package or a container, and Pi-hole stays native on the host.
 - The limits of [ADR 0001](adr/0001-enforce-hardware-key-at-the-target.md) remain: the key has no display, and malware running as the operator can use an open approval window.

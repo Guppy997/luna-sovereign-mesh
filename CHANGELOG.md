@@ -69,6 +69,9 @@ history and in the [incident postmortems](docs/incidents/).
 - sudo needs a YubiKey plugged into the Pi (`pam_u2f`, no password), so it cannot be used remotely; console
   login needs password and YubiKey. `host/pam/setup-u2f.sh` removes every `NOPASSWD` entry and runs as the last
   step of `bootstrap.sh`. Root work is done over SSH as root with the YubiKey-backed keys.
+- The AI assistant gets its own account `claude` (`host/claude-account.sh`): no password, no sudo, SSH only
+  with the YubiKey-backed keys and `restrict`. In Kubernetes it reads state through `claude-readonly`
+  (`clusters/dev/apps/ai-access/`), without logs, Secrets, `exec` or changes; logs need a root session.
 - `bootstrap.sh` no longer pipes installers into a root shell. The k3s install script and binary and the
   Pi-hole install script (v6.6) are pinned and checked against SHA-256 first. The check compares the hash
   directly, so a malformed pinned value fails instead of passing with a warning.

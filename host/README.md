@@ -11,6 +11,7 @@ None of these files contain secrets or personal data:
 | `backup.sh` | `~/backup.sh` (symlink) | Nightly backup to the USB stick, everything age-encrypted |
 | `pi-backup.cron` | `/etc/cron.d/pi-backup` | Runs `backup.sh` as root at 03:00 |
 | `fstab.backup` | appended to `/etc/fstab` | Mounts the backup stick (exFAT, by UUID) at `/mnt/backup` |
+| `claude-account.sh` | run as root by `bootstrap.sh` after the cluster is up | Account `claude` for the AI assistant: no password, no sudo, SSH only with the YubiKey keys and `restrict`, kubeconfig with the read-only role `claude-readonly` (no logs, no Secrets, no `exec`). Checks those limits with `kubectl auth can-i` and fails if the role allows more |
 | `pam/setup-u2f.sh` | run once as root, last step of `bootstrap.sh` | sudo only with a YubiKey plugged into the Pi, console login with password and YubiKey, removes every `NOPASSWD` entry. Does nothing while `keys/pam/u2f_keys` is missing |
 | `ssh/10-hardening.conf` | `/etc/ssh/sshd_config.d/` | SSH with keys only, no root login (checked with `sshd -t` before reload) |
 | `k3s/config.yaml` | `/etc/rancher/k3s/config.yaml` | k3s without its bundled Traefik (Traefik comes from Argo CD) |

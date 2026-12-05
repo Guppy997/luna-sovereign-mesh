@@ -56,7 +56,8 @@ Parts of this setup are built and operated with an AI coding assistant (Claude C
 
 **What remains:**
 
-- The operator account is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host. Docker goes away in W4 of the [v2 plan](v2-plan.md); the assistant gets its own account with read-only cluster access (Kubernetes role `view`, no Secrets, no `exec`) in W3.
+- The operator account is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host. Docker goes away in W4 of the [v2 plan](v2-plan.md).
+- **The assistant has its own account** (`claude`, [`host/claude-account.sh`](../host/claude-account.sh)): no password, no sudo, no system logs, SSH only with the YubiKey-backed keys and `restrict`. In the cluster it may read state but not logs or Secrets, and it cannot `exec` or change anything ([`claude-readonly`](../clusters/dev/apps/ai-access/manifests/claude-readonly.yaml)). Logs can contain secrets, so the assistant reads them only in a root session, which needs a touch.
 - SSH is reachable only from the LAN and the tailnet, and every change to the cluster goes through a pull request and CI; the assistant does not merge them.
 
 ## Hardware Security Keys as the Root of Trust
