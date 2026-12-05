@@ -107,6 +107,9 @@ history and in the [incident postmortems](docs/incidents/).
   AFFiNE's `allowPrivateNetwork` for the tailnet issuer). Both keep the settings in their own database.
 - `scripts/laptop/vw`: the Bitwarden CLI without a stored session. It asks for the master password in the
   terminal on every call, locks again at once and puts passwords on the clipboard for 30 seconds.
+- `docs/secrets.md`: every secret with its purpose and how to make a new value. The nine SOPS files still on the
+  v1 keys are placeholders now, encrypted to the four v2 recipients; `kubara-env-secret.yaml` has no Git token
+  and the unused `openclaw-dashboard-token` is removed.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
