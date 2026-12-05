@@ -2,13 +2,12 @@
 
 From an empty SD card or SSD to the full stack running again:
 
-1. clone this repository,
-2. put the age key in place,
-3. plug in the USB backup stick,
-4. run `./bootstrap.sh`,
-5. run `./restore.sh latest`.
+1. flash the system with the cloud-init file from this repository,
+2. plug in the USB backup stick,
+3. run `scripts/rebuild.sh <ip>` on the laptop and touch the YubiKey,
+4. run `./restore.sh latest` on the Pi.
 
-`bootstrap.sh` rebuilds the host and the cluster from this repository; `restore.sh` puts the data back from the stick. Both are idempotent and safe to re-run. Neither prints secret values.
+`rebuild.sh` hands the Pi its key and starts `bootstrap.sh`, which rebuilds the host and the cluster from this repository; `restore.sh` puts the data back from the stick. Both are idempotent and safe to re-run. Neither prints secret values.
 
 ## What you need offline
 
@@ -39,15 +38,31 @@ The first boot only sets up SSH, then waits:
 - root and the operator account `aaron` accept only the YubiKey keys from `keys/ssh/` (touch required), [`host/ssh/10-hardening.conf`](../host/ssh/10-hardening.conf) applies from the start;
 - no `ubuntu` user and no password login. `aaron` has no password either, so nobody can log in at the console yet; set the console password later yourself (it never goes into the repository).
 
-Connect over Ethernet (the router hands out the address). On the first connection SSH asks whether to trust the new host key: compare the fingerprint with the one cloud-init prints on the Pi's screen. When the screen shows "cloud-init fertig", the Pi is ready: `ssh root@<ip>` (touch the YubiKey).
+Connect over Ethernet (the router hands out the address). On the first connection SSH asks whether to trust the new host key: compare the fingerprint with the one cloud-init prints on the Pi's screen. When the screen shows "cloud-init fertig", the Pi is ready for step 3.
 
 ### 2. Clean up the tailnet first
 
 In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `luna-pwa`, `lern-pwa`, `fitness-pwa` and `ausrichtung`. Otherwise the new nodes get a suffix (`raspberrypi-1-1`), and the MagicDNS names used throughout the manifests, Pi-hole and the alert scripts no longer match.
 
-### 3. Clone the repository and restore the age key
+### 3. Rebuild from the laptop
 
-Everything from here on runs as root (`ssh root@<ip>`). The clone belongs to `aaron`, because repo-sync and the reports run as `aaron` from it; the Pi's key belongs to root alone.
+Run it yourself in your own terminal, never through the AI assistant: it decrypts the Pi's key.
+
+```bash
+scripts/rebuild.sh <ip>                  # BRANCH=v2 scripts/rebuild.sh <ip> for a test before the release
+```
+
+[`scripts/rebuild.sh`](../scripts/rebuild.sh) needs `age` and `age-plugin-fido2-hmac` on the laptop and about two touches:
+
+1. one SSH connection as root (touch). Every later step reuses it; its socket sits in a private temporary folder and is closed when the script ends, also after Ctrl-C;
+2. waits until cloud-init has finished (its package upgrade holds the apt lock);
+3. decrypts `keys/pi-identity.yubikeys.age` with a YubiKey (touch; YubiKey 1 asks for its PIN first), checks it against `keys/recipients/pi.txt` and writes it over SSH to `/root/.config/sops/age/keys.txt`. It never lands in a file on the laptop. If the Pi already has it, this step is skipped;
+4. clones this repository as `aaron` to `/home/aaron/luna-sovereign-mesh`;
+5. starts `bootstrap.sh` as its own service (`luna-bootstrap`) and shows its output live. If the connection drops, the bootstrap keeps running; `scripts/rebuild.sh <ip> --follow` attaches again. Running the script again after a failure starts the bootstrap anew; every step of it is idempotent.
+
+#### By hand, without the laptop script
+
+Everything runs as root (`ssh root@<ip>`). The clone belongs to `aaron`, because repo-sync and the reports run as `aaron` from it; the Pi's key belongs to root alone.
 
 ```bash
 apt-get update && apt-get install -y git age
@@ -55,7 +70,14 @@ runuser -u aaron -- git clone https://github.com/Guppy997/luna-sovereign-mesh.gi
 install -d -m 0700 /root/.config/sops/age
 ```
 
-Then either copy the Pi's SOPS key to `/root/.config/sops/age/keys.txt`, or recover it from the stick with the recovery key:
+Then put the Pi's key in place. From the laptop, with a YubiKey or with the paper key (`pi-identity.recovery.age`, see [keys/README.md](../keys/README.md)):
+
+```bash
+age -d -j fido2-hmac keys/pi-identity.yubikeys.age \
+  | ssh root@<ip> 'umask 077; cat > /root/.config/sops/age/keys.txt'
+```
+
+Or on the Pi, from the stick with the recovery key:
 
 ```bash
 mkdir -p /mnt/backup && mount UUID=6A36-8E61 /mnt/backup
@@ -65,12 +87,14 @@ latest=$(ls -1d /mnt/backup/20??-??-?? | sort | tail -1)
 
 The recovery key alone also works as `keys.txt`: every SOPS file is encrypted to both keys. Restoring the original key keeps the Pi's identity unchanged for future backups.
 
-### 4. Bootstrap
+Then start the bootstrap:
 
 ```bash
 cd /home/aaron/luna-sovereign-mesh
 ./bootstrap.sh
 ```
+
+### 4. What the bootstrap does
 
 It runs as root only and stops once, for the Tailscale login (link). It needs no GitHub login: the repository is public. Everything else runs unattended:
 

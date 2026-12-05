@@ -110,7 +110,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 - [x] cloud-init file: first boot sets up SSH with the YubiKey keys for root and the operator, and waits. Generated from the repository by [`scripts/make-cloud-init.sh`](../scripts/make-cloud-init.sh) (keys, SSH hardening, hostname; another hostname for the VM test), so nothing is kept twice; checked with `cloud-init schema`. No `ubuntu` user, no passwords; the host key is checked against the fingerprint on the Pi's screen
 - [x] `bootstrap.sh`, `restore.sh` and the scripts they call run as root (no sudo). The clone stays at `/home/aaron/luna-sovereign-mesh` and belongs to `aaron`, who runs repo-sync and the reports from it; cluster admin, the Pi's key and kubara's `.env` are root only, `aaron` has no kubeconfig. `argo-upgrade.sh` runs git as `aaron`, so root never writes into the clone's `.git`
-- [ ] One command on the laptop: decrypts the Pi key with a YubiKey (PIN if needed), connects as root, stores the key and starts the bootstrap
+- [x] One command on the laptop ([`scripts/rebuild.sh`](../scripts/rebuild.sh)): one SSH connection as root, waits for cloud-init, decrypts the Pi key with a YubiKey (PIN if needed) and writes it over SSH without a file on the laptop, clones the repository as `aaron`, starts the bootstrap as a service and follows its output. About two touches; a dropped connection does not stop the bootstrap (`--follow` attaches again)
 - [ ] Tailscale login with an OAuth client from SOPS
 - [ ] Hailo driver, `tailscale serve` map and Home Assistant base configuration in the bootstrap
 - [ ] `restore.sh` waits per app until database and volume are ready, then restores without questions

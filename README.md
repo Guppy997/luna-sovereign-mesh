@@ -180,7 +180,7 @@ luna-sovereign-mesh/
 │   ├── operations.md                # Non-obvious operational behaviour
 │   ├── wallpanel.md                 # Wall panel: threat model, ports, provisioning
 │   └── incidents/                   # Postmortems
-└── scripts/                         # tailscale serve port map, SOPS helpers
+└── scripts/                         # rebuild from the laptop, cloud-init, tailscale serve port map, SOPS helpers
     └── wallpanel/                   # Tablet provisioning (packages, FreeKiosk)
 ```
 

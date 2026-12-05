@@ -83,6 +83,9 @@ history and in the [incident postmortems](docs/incidents/).
   `scripts/apply-tailscale-serve.sh` run as root instead of the operator with sudo. Cluster admin, the Pi's age
   key (`/root/.config/sops/age/keys.txt`) and kubara's `.env` are root only; the operator account keeps the
   repository clone but no longer gets a kubeconfig.
+- `scripts/rebuild.sh <ip>` rebuilds a freshly flashed Pi from the laptop: it waits for cloud-init, hands the Pi
+  its age key (decrypted with a YubiKey, never written to a file on the laptop), clones the repository and runs
+  `bootstrap.sh` as a service, so a dropped connection does not stop it.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
   reads the public repository anonymously (kubara's placeholder credentials are removed after each run), and
   the weekly report uses the public search API. `docs/operations.md` no longer describes pi-autodeploy and the
