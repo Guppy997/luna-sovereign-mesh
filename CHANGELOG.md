@@ -61,6 +61,8 @@ history and in the [incident postmortems](docs/incidents/).
 - The Homepage tile for Beszel links to `:10013`, and the `beszel` Service has a pinned ClusterIP.
 - Tailscale on the host runs 1.104.4 and is no longer pinned to 1.102.5. Since 1.104 `tailscale serve`
   only answers on `tailscale0`, see [docs/operations.md](docs/operations.md).
+- The host scripts read the tailnet name, the ntfy address and the GitHub owners from one plain file,
+  `config/site.env`, instead of eight hardcoded copies. These values are not secret.
 
 ### Fixed
 
@@ -73,6 +75,8 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Removed
 
+- Beaver Habits: manifests, Argo CD application, Homepage tile, Tailscale serve port 10009, and its backup and
+  restore steps. It was no longer in use.
 - The OpenClaw gateway token in the Homepage link, together with its ExternalSecret. Links reach every
   browser that opens Homepage, the panel included.
 

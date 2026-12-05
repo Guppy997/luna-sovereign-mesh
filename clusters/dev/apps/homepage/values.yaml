@@ -133,13 +133,6 @@ config:
 
   services:
     - Anwendungen:
-        - Beaver Habits:
-            href: https://raspberrypi-1.tailddc8f7.ts.net:10009
-            description: Habit Tracker (täglich, PWA)
-            icon: mdi-check-circle-outline-#22c55e
-            namespace: beaverhabits
-            app: beaverhabits
-            siteMonitor: http://beaverhabits.beaverhabits.svc.cluster.local:8080
         - Luna Dashboard:
             href: https://luna-pwa.tailddc8f7.ts.net
             description: KI-Mitarbeiterin (OpenClaw)

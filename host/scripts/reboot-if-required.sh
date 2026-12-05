@@ -10,7 +10,8 @@
 #   --dry-run  nur prüfen und anzeigen
 set -euo pipefail
 
-NTFY_URL="http://10.43.235.81/luna-alerts"
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
 MARKER=/var/lib/pi-maintenance/reboot-planned
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1

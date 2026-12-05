@@ -11,8 +11,9 @@
 #   --print  nur ausgeben, nicht senden
 set -uo pipefail
 
-NTFY_URL="http://10.43.235.81/luna-alerts"
-OWNERS=(--owner Guppy997 --owner bola-cat-industry)
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
+OWNERS=(); for o in $GITHUB_OWNERS; do OWNERS+=(--owner "$o"); done
 PRINT=0
 [ "${1:-}" = "--print" ] && PRINT=1
 

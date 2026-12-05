@@ -6,7 +6,7 @@
 #   ./restore.sh latest --dry-run            nur prüfen und anzeigen, schreibt nichts
 #   ./restore.sh latest pihole pwas          nur einzelne Teile
 #
-# Teile: affine plane vaultwarden beaverhabits pwas homeassistant pihole (Standard: alle)
+# Teile: affine plane vaultwarden pwas homeassistant pihole (Standard: alle)
 #
 # Schlüssel: der SOPS-Key (~/.config/sops/age/keys.txt) oder, per AGE_IDENTITY=<datei>,
 # der Recovery-Key. backup.sh verschlüsselt jedes Archiv an beide.
@@ -23,7 +23,7 @@ BACKUP_ROOT=/mnt/backup
 K3S_STORAGE=/var/lib/rancher/k3s/storage
 IDENTITY=${AGE_IDENTITY:-$HOME/.config/sops/age/keys.txt}
 export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}
-ALL_PARTS=(affine plane vaultwarden beaverhabits pwas homeassistant pihole)
+ALL_PARTS=(affine plane vaultwarden pwas homeassistant pihole)
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
@@ -40,7 +40,7 @@ PARTS=()
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
-    affine|plane|vaultwarden|beaverhabits|pwas|homeassistant|pihole) PARTS+=("$a") ;;
+    affine|plane|vaultwarden|pwas|homeassistant|pihole) PARTS+=("$a") ;;
     *) die "Unbekannter Teil: $a (erlaubt: ${ALL_PARTS[*]})" ;;
   esac
 done
@@ -249,7 +249,6 @@ for p in "${PARTS[@]}"; do
     plane)        part_k8s plane 'postgresql|redis|rabbitmq|valkey' postgresql-0 postgresql plane plane-postgres.sql.age \
                     minio-data minio-data.tar.age ;;
     vaultwarden)  part_k8s vaultwarden '^$' '' '' '' '' vaultwarden-data vaultwarden-data.tar.age ;;
-    beaverhabits) part_k8s beaverhabits '^$' '' '' '' '' beaverhabits-data beaverhabits-data.tar.age ;;
     pwas)         part_pwas ;;
     homeassistant) part_homeassistant ;;
     pihole)       part_pihole ;;

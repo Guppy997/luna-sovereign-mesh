@@ -7,7 +7,8 @@
 set -uo pipefail
 
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-NTFY_URL="http://10.43.235.81/luna-alerts"
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
 MARKER=/var/lib/pi-maintenance/reboot-planned
 DEADLINE=$(( $(date +%s) + 900 ))
 
