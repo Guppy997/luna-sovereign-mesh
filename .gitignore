@@ -45,6 +45,9 @@ launchers/demo-e2e/edc-config.properties
 # Age private key (stored at ~/.config/sops/age/keys.txt — never in repo)
 keys.txt
 *.age
+# Ausnahme seit v2: der Pi-Schlüssel, post-quantum verschlüsselt an YubiKeys bzw. Papier (keys/README.md, ADR 0003)
+!keys/pi-identity.yubikeys.age
+!keys/pi-identity.recovery.age
 # Logs
 *.log
 test/
