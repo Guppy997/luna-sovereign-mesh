@@ -13,6 +13,11 @@
 # in Dateien mit Modus 0600; die kubara-Ausgabe wird gefiltert, weil kubara das
 # Argo-CD-Passwort im Klartext druckt.
 #
+# Läuft als root (ab v2 kann aaron kein sudo mehr aus der Ferne, docs/v2-plan.md W3/W5).
+# Der Klon gehört trotzdem aaron und liegt unter /home/aaron/luna-sovereign-mesh:
+# repo-sync, Wochenbericht und Lebenszeichen laufen als aaron aus diesem Klon.
+# Zugang zum Cluster und den Pi-Schlüssel hat nur root.
+#
 # Keine GitHub-Zugangsdaten auf dem Pi: das Repo ist öffentlich, der Klon,
 # repo-sync und Argo CD lesen es anonym (docs/v2-plan.md, W7).
 set -Eeuo pipefail
@@ -20,9 +25,12 @@ set -Eeuo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOST="$REPO/host"
 SECRETS="$REPO/clusters/dev/secrets"
-AGE_KEY="$HOME/.config/sops/age/keys.txt"
+OPERATOR=aaron
+OPERATOR_HOME=/home/$OPERATOR
+# Feste Pfade statt $HOME: unter systemd-run (scripts/rebuild.sh) ist $HOME nicht sicher gesetzt
+AGE_KEY=/root/.config/sops/age/keys.txt
 export SOPS_AGE_KEY_FILE="$AGE_KEY"
-export KUBECONFIG="$HOME/.kube/config"
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 # Versionen fest gepinnt; Renovate schlägt neue Releases als PR vor (renovate.json, custom.regex)
 K3S_VERSION="v1.37.2+k3s1"
@@ -74,39 +82,46 @@ install_bin() {  # $1=ziel $2=url $3=sha256
   local tmp
   tmp=$(mktemp)
   fetch_verified "$2" "$tmp" "$3"
-  sudo install -m 0755 "$tmp" "$1"
+  install -m 0755 "$tmp" "$1"
   rm -f "$tmp"
 }
 
 # ── Vorprüfung ───────────────────────────────────────────────────────────────
 preflight() {
   log "Vorprüfung"
-  [ "$(id -un)" = aaron ] || die "Bitte als User aaron ausführen (Cron, Skripte und Symlinks erwarten /home/aaron)"
+  [ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
   [ "$(uname -m)" = aarch64 ] || die "Gedacht für den Raspberry Pi 5 (arm64), gefunden: $(uname -m)"
-  sudo -v || die "sudo-Rechte nötig"
+  id "$OPERATOR" >/dev/null 2>&1 || die "Konto $OPERATOR fehlt (legt cloud-init an, scripts/make-cloud-init.sh)"
+  # Units, Cron und Symlinks erwarten den Klon genau hier, und er muss aaron gehören,
+  # sonst kann repo-sync ihn nicht nachziehen
+  [ "$REPO" = "$OPERATOR_HOME/luna-sovereign-mesh" ] \
+    || die "Klon liegt unter $REPO, erwartet: $OPERATOR_HOME/luna-sovereign-mesh"
+  [ "$(stat -c %U "$REPO/.git")" = "$OPERATOR" ] || die "Klon gehört nicht $OPERATOR (repo-sync läuft als $OPERATOR)"
   [ -r "$AGE_KEY" ] || die "Age-Key fehlt: $AGE_KEY (docs/disaster-recovery.md, Schritt 3)"
+  chown root:root "$AGE_KEY"
   chmod 600 "$AGE_KEY"
-  ok "Age-Key vorhanden"
+  chmod 700 /root/.config/sops/age
+  ok "Age-Key vorhanden (nur root)"
 }
 
 # ── Pakete und Werkzeuge ─────────────────────────────────────────────────────
 install_packages() {
   log "Pakete"
-  sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
     curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml >/dev/null
   ok "apt-Pakete"
 
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$(codename).noarmor.gpg" \
-      | sudo tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
+      | tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
     curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$(codename).tailscale-keyring.list" \
-      | sudo tee /etc/apt/sources.list.d/tailscale.list >/dev/null
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale >/dev/null
+      | tee /etc/apt/sources.list.d/tailscale.list >/dev/null
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale >/dev/null
   fi
   # Ein alter Hold aus der Zeit des 1.102-Pins würde das Auto-Update blockieren
-  sudo apt-mark unhold tailscale >/dev/null 2>&1 || true
+  apt-mark unhold tailscale >/dev/null 2>&1 || true
   ok "Tailscale $(tailscale version | head -1)"
 
   [ "$(sops --version 2>/dev/null | awk 'NR==1{print $2}')" = "${SOPS_VERSION#v}" ] \
@@ -119,7 +134,7 @@ install_packages() {
     fetch_verified "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-arm64.tar.gz" \
       "$agetmp/age.tar.gz" "$AGE_SHA256"
     tar -xzf "$agetmp/age.tar.gz" -C "$agetmp"
-    sudo install -m 0755 "$agetmp/age/age" "$agetmp/age/age-keygen" /usr/local/bin/
+    install -m 0755 "$agetmp/age/age" "$agetmp/age/age-keygen" /usr/local/bin/
     rm -rf "$agetmp"
   fi
   ok "age $AGE_VERSION"
@@ -133,7 +148,7 @@ install_packages() {
     deb=$(mktemp --suffix=.deb)
     fetch_verified "https://github.com/kubara-io/kubara/releases/download/v$KUBARA_VERSION/kubara_${KUBARA_VERSION}_linux_arm64.deb" \
       "$deb" "$KUBARA_SHA256"
-    sudo apt-get install -y -qq "$deb" >/dev/null
+    apt-get install -y -qq "$deb" >/dev/null
     rm -f "$deb"
   fi
   ok "kubara $KUBARA_VERSION"
@@ -144,12 +159,12 @@ install_packages() {
     fetch_verified "https://github.com/henrygd/beszel/releases/download/v$BESZEL_VERSION/beszel-agent_linux_arm64.tar.gz" \
       "$tmp/beszel-agent.tar.gz" "$BESZEL_SHA256"
     tar -xzf "$tmp/beszel-agent.tar.gz" -C "$tmp"
-    sudo install -m 0755 "$tmp/beszel-agent" /usr/local/bin/beszel-agent
+    install -m 0755 "$tmp/beszel-agent" /usr/local/bin/beszel-agent
     rm -rf "$tmp"
   fi
   ok "beszel-agent $BESZEL_VERSION"
 
-  sudo install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
+  install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
   if [ "$(k3s --version 2>/dev/null | awk 'NR==1{print $3}')" != "$K3S_VERSION" ]; then
     # Skript und Programm geprüft laden; das Skript lädt dann selbst nichts mehr nach.
     local k3s_tmp k3s_tag
@@ -159,13 +174,14 @@ install_packages() {
       "$k3s_tmp/install.sh" "$K3S_INSTALL_SHA256"
     fetch_verified "https://github.com/k3s-io/k3s/releases/download/$k3s_tag/k3s-arm64" \
       "$k3s_tmp/k3s" "$K3S_SHA256"
-    sudo install -m 0755 "$k3s_tmp/k3s" /usr/local/bin/k3s
-    sudo INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$k3s_tmp/install.sh" server
+    install -m 0755 "$k3s_tmp/k3s" /usr/local/bin/k3s
+    INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$k3s_tmp/install.sh" server
     rm -rf "$k3s_tmp"
   fi
-  mkdir -p "$HOME/.kube"
-  sudo install -o aaron -g aaron -m 0600 /etc/rancher/k3s/k3s.yaml "$KUBECONFIG"
-  ok "k3s $K3S_VERSION"
+  # Cluster-Admin nur als root (KUBECONFIG oben, k3s legt die Datei mit 0600 an).
+  # aaron bekommt keinen Zugang; eine Kopie aus v1 wird entfernt.
+  rm -f "$OPERATOR_HOME/.kube/config"
+  ok "k3s $K3S_VERSION (Cluster-Admin nur root)"
 
   sops -d "$SECRETS/kubara-env-secret.yaml" >/dev/null \
     || die "Secrets lassen sich mit $AGE_KEY nicht entschlüsseln (falscher Key?)"
@@ -175,24 +191,24 @@ install_packages() {
 # ── Host-Konfiguration ───────────────────────────────────────────────────────
 configure_host() {
   log "Host-Konfiguration"
-  sudo install -m 0644 "$HOST"/sysctl/*.conf /etc/sysctl.d/
-  sudo sysctl --system >/dev/null
-  sudo install -D -m 0644 "$HOST/journald/00-size-limit.conf" /etc/systemd/journald.conf.d/00-size-limit.conf
-  sudo systemctl restart systemd-journald
+  install -m 0644 "$HOST"/sysctl/*.conf /etc/sysctl.d/
+  sysctl --system >/dev/null
+  install -D -m 0644 "$HOST/journald/00-size-limit.conf" /etc/systemd/journald.conf.d/00-size-limit.conf
+  systemctl restart systemd-journald
   ok "sysctl, journald"
 
-  ln -sfn "$HOST/scripts/apt-upgrade-notify.sh" "$HOME/apt-upgrade-notify.sh"
-  sudo install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.service.d/10-ntfy.conf" \
+  ln -sfn "$HOST/scripts/apt-upgrade-notify.sh" "$OPERATOR_HOME/apt-upgrade-notify.sh"
+  install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.service.d/10-ntfy.conf" \
     /etc/systemd/system/apt-daily-upgrade.service.d/10-ntfy.conf
-  sudo install -m 0644 "$HOST/systemd/beszel-agent.service" /etc/systemd/system/beszel-agent.service
-  sudo systemctl daemon-reload
-  sudo systemctl enable --now beszel-agent >/dev/null 2>&1
+  install -m 0644 "$HOST/systemd/beszel-agent.service" /etc/systemd/system/beszel-agent.service
+  systemctl daemon-reload
+  systemctl enable --now beszel-agent >/dev/null 2>&1
   ok "Unattended-Upgrades → ntfy, Beszel-Agent"
 
-  ln -sfn "$HOST/backup.sh" "$HOME/backup.sh"
-  sudo install -m 0644 "$HOST/pi-backup.cron" /etc/cron.d/pi-backup
-  sudo install -m 0755 "$HOST/scripts/dns-watchdog.sh" /usr/local/bin/dns-watchdog.sh
-  sudo install -m 0644 "$HOST/cron/dns-watchdog" /etc/cron.d/dns-watchdog
+  ln -sfn "$HOST/backup.sh" "$OPERATOR_HOME/backup.sh"
+  install -m 0644 "$HOST/pi-backup.cron" /etc/cron.d/pi-backup
+  install -m 0755 "$HOST/scripts/dns-watchdog.sh" /usr/local/bin/dns-watchdog.sh
+  install -m 0644 "$HOST/cron/dns-watchdog" /etc/cron.d/dns-watchdog
   ok "Backup, DNS-Watchdog"
 
   # root nimmt nur die YubiKey-Schlüssel aus keys/ssh/ an (öffentliche Teile).
@@ -201,18 +217,18 @@ configure_host() {
   local keys_tmp
   keys_tmp=$(mktemp)
   cat "$REPO"/keys/ssh/*.pub > "$keys_tmp"
-  sudo install -d -o root -g root -m 0700 /root/.ssh
-  sudo install -o root -g root -m 0600 "$keys_tmp" /root/.ssh/authorized_keys
+  install -d -o root -g root -m 0700 /root/.ssh
+  install -o root -g root -m 0600 "$keys_tmp" /root/.ssh/authorized_keys
   rm -f "$keys_tmp"
 
   # SSH nur mit YubiKey-Schlüsseln und post-quantum Schlüsselaustausch.
   # Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
-  sudo install -o root -g root -m 0644 "$HOST/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf
-  if sudo sshd -t; then
-    sudo systemctl reload ssh
+  install -o root -g root -m 0644 "$HOST/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf
+  if sshd -t; then
+    systemctl reload ssh
     ok "SSH: nur YubiKey-Schlüssel, Schlüsselaustausch post-quantum, root nur mit YubiKey"
   else
-    sudo rm -f /etc/ssh/sshd_config.d/10-hardening.conf
+    rm -f /etc/ssh/sshd_config.d/10-hardening.conf
     warn "sshd-Konfiguration ungültig, 10-hardening.conf wieder entfernt"
   fi
 
@@ -220,39 +236,37 @@ configure_host() {
   # Sonntags-Neustart, Boot- und Wochenbericht, Lebenszeichen
   bash "$HOST/updates.sh" | sed 's/^/    /'
 
-  sudo mkdir -p /mnt/backup
-  # Die Quelle ist für aaron lesbar, nur das Schreiben braucht root
-  # shellcheck disable=SC2024
-  grep -q '[[:space:]]/mnt/backup[[:space:]]' /etc/fstab || sudo tee -a /etc/fstab < "$HOST/fstab.backup" >/dev/null
-  if mountpoint -q /mnt/backup || sudo mount /mnt/backup 2>/dev/null; then
+  mkdir -p /mnt/backup
+  grep -q '[[:space:]]/mnt/backup[[:space:]]' /etc/fstab || tee -a /etc/fstab < "$HOST/fstab.backup" >/dev/null
+  if mountpoint -q /mnt/backup || mount /mnt/backup 2>/dev/null; then
     ok "Backup-Stick unter /mnt/backup"
   else
     warn "Backup-Stick nicht gemountet. Eingesteckt? Für restore.sh wird er gebraucht."
   fi
 
-  sudo bash "$HOST/ufw.sh" >/dev/null
+  bash "$HOST/ufw.sh" >/dev/null
   ok "UFW aktiv (LAN nur SSH/DNS, sonst nur Tailnet)"
 }
 
 # ── DNS: Unbound + Pi-hole ───────────────────────────────────────────────────
 setup_dns() {
   log "DNS: Unbound und Pi-hole"
-  sudo install -m 0644 "$HOST/unbound/pi-hole.conf" /etc/unbound/unbound.conf.d/pi-hole.conf
+  install -m 0644 "$HOST/unbound/pi-hole.conf" /etc/unbound/unbound.conf.d/pi-hole.conf
   [ -s /var/lib/unbound/root.hints ] \
-    || sudo curl -fsSL -o /var/lib/unbound/root.hints https://www.internic.net/domain/named.root
-  sudo systemctl enable unbound >/dev/null 2>&1
-  sudo systemctl restart unbound
+    || curl -fsSL -o /var/lib/unbound/root.hints https://www.internic.net/domain/named.root
+  systemctl enable unbound >/dev/null 2>&1
+  systemctl restart unbound
   ok "Unbound auf 127.0.0.1:5335"
 
   if ! command -v pihole >/dev/null; then
     # Der unbeaufsichtigte Installer übernimmt eine vorhandene pihole.toml und
     # schaltet den Stub-Listener von systemd-resolved selbst ab.
-    sudo install -D -m 0644 "$HOST/pihole/pihole.base.toml" /etc/pihole/pihole.toml
+    install -D -m 0644 "$HOST/pihole/pihole.base.toml" /etc/pihole/pihole.toml
     local pihole_tmp
     pihole_tmp=$(mktemp)
     fetch_verified "https://raw.githubusercontent.com/pi-hole/pi-hole/$PIHOLE_VERSION/automated%20install/basic-install.sh" \
       "$pihole_tmp" "$PIHOLE_INSTALL_SHA256"
-    sudo PIHOLE_SKIP_OS_CHECK=true bash "$pihole_tmp" --unattended
+    PIHOLE_SKIP_OS_CHECK=true bash "$pihole_tmp" --unattended
     rm -f "$pihole_tmp"
   fi
   ok "Pi-hole $(pihole version 2>/dev/null | grep -oE 'FTL version is v[0-9.]+' | awk '{print $NF}') (Listen, Hosts, Passwort kommen per restore.sh)"
@@ -264,19 +278,19 @@ setup_tailscale() {
   # UDP 41642 statt 41641: Auf 41641 kommt keine Direktverbindung zu open-claw
   # zustande, alles läuft dann übers DERP-Relay (siehe host/README.md).
   if ! grep -qx 'PORT="41642"' /etc/default/tailscaled; then
-    sudo sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
+    sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
     grep -qx 'PORT="41642"' /etc/default/tailscaled \
-      || echo 'PORT="41642"' | sudo tee -a /etc/default/tailscaled >/dev/null
-    sudo systemctl restart tailscaled
+      || echo 'PORT="41642"' | tee -a /etc/default/tailscaled >/dev/null
+    systemctl restart tailscaled
   fi
   if ! tailscale status >/dev/null 2>&1; then
     warn "Tailscale ist noch nicht angemeldet. Den angezeigten Link im Browser öffnen:"
-    sudo tailscale up --advertise-exit-node --accept-dns=true
+    tailscale up --advertise-exit-node --accept-dns=true
   fi
   # Auto-Update an. Seit 1.104 nimmt tailscale serve nur noch Verbindungen über
   # tailscale0 an; Host und Cluster sprechen deshalb interne Adressen an, nicht
   # die serve-URLs (docs/operations.md).
-  sudo tailscale set --auto-update=true >/dev/null 2>&1 || true
+  tailscale set --auto-update=true >/dev/null 2>&1 || true
   ok "Tailscale: $(tailscale status --json | jq -r '.Self.DNSName')"
 }
 
@@ -289,7 +303,10 @@ setup_tailscale() {
 write_kubara_env() {
   local env="$REPO/.env"
   if [ -s "$env" ]; then
-    ok ".env für kubara vorhanden"
+    # Der Klon gehört aaron; .env (mit Secrets) darf nur root lesen
+    chown root:root "$env"
+    chmod 600 "$env"
+    ok ".env für kubara vorhanden (nur root)"
     return
   fi
   (
@@ -299,7 +316,7 @@ write_kubara_env() {
       cat "$HOST/kubara.env"
     } > "$env"
   )
-  ok ".env für kubara erzeugt (0600, in .gitignore)"
+  ok ".env für kubara erzeugt (nur root, in .gitignore)"
 }
 
 run_kubara() {
@@ -358,15 +375,17 @@ setup_cluster() {
   ok "Ports 10000–10011"
 
   log "Konto für den KI-Assistenten"
-  sudo bash "$HOST/claude-account.sh" | sed 's/^/    /'
+  bash "$HOST/claude-account.sh" | sed 's/^/    /'
 }
 
 next_steps() {
   log "Fertig. Nächste Schritte"
   cat <<'EOF'
+    Als root auf dem Pi:
     1. Warten, bis Argo CD alles synchronisiert hat:
          kubectl -n argocd get applications
     2. Daten zurückspielen (erst prüfen, dann echt):
+         cd /home/aaron/luna-sovereign-mesh
          ./restore.sh latest --dry-run
          ./restore.sh latest
     Details: docs/disaster-recovery.md
@@ -378,7 +397,7 @@ EOF
 lock_sudo() {
   log "sudo mit YubiKey (pam_u2f)"
   if [ -f "$REPO/keys/pam/u2f_keys" ]; then
-    sudo bash "$HOST/pam/setup-u2f.sh" | sed 's/^/    /'
+    bash "$HOST/pam/setup-u2f.sh" | sed 's/^/    /'
   else
     warn "keys/pam/u2f_keys fehlt: YubiKeys erst registrieren (keys/README.md), sudo bleibt wie es ist"
   fi

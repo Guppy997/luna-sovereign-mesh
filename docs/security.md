@@ -56,7 +56,7 @@ Parts of this setup are built and operated with an AI coding assistant (Claude C
 
 **What remains:**
 
-- The operator account is in the `docker` group and holds a cluster-admin kubeconfig. Both are equivalent to root on this host. Docker goes away in W4 of the [v2 plan](v2-plan.md).
+- **Cluster admin and the Pi's key are root only.** `bootstrap.sh` and `restore.sh` run as root; the kubeconfig (`/etc/rancher/k3s/k3s.yaml`), the Pi's age key (`/root/.config/sops/age/keys.txt`) and kubara's `.env` are readable by root alone. The operator account `aaron` owns the repository clone and runs repo-sync and the reports, but has no cluster access and no Docker group. Cluster work means `ssh root@<pi>` with a touch.
 - **The assistant has its own account** (`claude`, [`host/claude-account.sh`](../host/claude-account.sh)): no password, no sudo, no system logs, SSH only with the YubiKey-backed keys and `restrict`. In the cluster it may read state but not logs or Secrets, and it cannot `exec` or change anything ([`claude-readonly`](../clusters/dev/apps/ai-access/manifests/claude-readonly.yaml)). Logs can contain secrets, so the assistant reads them only in a root session, which needs a touch.
 - SSH is reachable only from the LAN and the tailnet, and every change to the cluster goes through a pull request and CI; the assistant does not merge them.
 

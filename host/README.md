@@ -16,7 +16,7 @@ None of these files contain secrets or personal data:
 | `ssh/10-hardening.conf` | `/etc/ssh/sshd_config.d/` | SSH with keys only, no root login (checked with `sshd -t` before reload) |
 | `k3s/config.yaml` | `/etc/rancher/k3s/config.yaml` | k3s without its bundled Traefik (Traefik comes from Argo CD) |
 | `ufw.sh` | run once | Firewall: from the LAN (`SITE_LAN` in `config/site.env`) only SSH and DNS, everything else only via the tailnet. Pods with `hostNetwork` fall under the same default deny; check with `scripts/check-lan-exposure.py` from the laptop |
-| `updates.sh` | run once, again after changes to units, timers or the crontab | Installs the update automation: Renovate symlinks, crontab, apt config, and the units and timers below |
+| `updates.sh` | run as root, again after changes to units, timers or the crontab | Installs the update automation: Renovate symlinks, crontab, apt config, and the units and timers below |
 | `sysctl/*.conf` | `/etc/sysctl.d/` | Kernel tuning; IP forwarding for the Tailscale exit node |
 | `journald/00-size-limit.conf` | `/etc/systemd/journald.conf.d/` | Caps the journal at 500 MB |
 | `unbound/pi-hole.conf` | `/etc/unbound/unbound.conf.d/` | Recursive resolver on 127.0.0.1:5335, Pi-hole's only upstream |
@@ -30,7 +30,7 @@ None of these files contain secrets or personal data:
 | `scripts/boot-report.sh` + `systemd/boot-report.service` | same | ntfy report after every boot, planned or not: Argo CD apps, pods, Home Assistant, Tailscale |
 | `scripts/weekly-report.sh` + `systemd/weekly-report.{service,timer}` | same | Sunday 18:00: stale PRs, majors waiting for approval, repo-sync, backups, key expiry |
 | `scripts/heartbeat.sh` + `systemd/pi-heartbeat.{service,timer}` | same, ping URL in `~/.config/pi-maintenance/heartbeat-url` | Hourly ping to an external watchdog that sends an e-mail when the Pi goes silent |
-| `scripts/argo-upgrade.sh` | run by hand | Applies a merged argo-cd chart update (`kubara bootstrap`, output filtered) |
+| `scripts/argo-upgrade.sh` | run by hand as root | Applies a merged argo-cd chart update (`kubara bootstrap`, output filtered) |
 | `kubara.env` | merged into `../.env` | The non-secret half of kubara's `.env`; the secret half comes from `clusters/dev/secrets/kubara-env-secret.yaml` |
 
 ## Tailscale listens on UDP 41642, not 41641
@@ -38,8 +38,8 @@ None of these files contain secrets or personal data:
 `/etc/default/tailscaled` sets `PORT="41642"`. On the default port 41641 the Pi never got a direct connection to `open-claw` (Oracle) and all traffic went through the Frankfurt DERP relay. Packet captures on both ends showed that Oracle received the Pi's packets and answered, but the Fritzbox never delivered the replies. Other devices on the LAN also use 41641. A plain UDP hole-punch test on another port worked in both directions, so the Fritzbox can do NAT traversal in general and the problem was limited to that one port. After the change, `tailscale ping open-claw` goes direct (`via 130.61.77.195:41641`, ~10 ms).
 
 ```bash
-sudo sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
-sudo systemctl restart tailscaled
+sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled   # as root
+systemctl restart tailscaled
 ```
 
 `../bootstrap.sh host` sets this as well.
@@ -50,4 +50,4 @@ sudo systemctl restart tailscaled
 age -d -i <age-private-key> /mnt/backup/<YYYY-MM-DD>/lern-pwa.tar.age | tar -x -C /tmp/restore
 ```
 
-`<age-private-key>` is either the offline recovery key or, on an intact Pi, the SOPS key (`~/.config/sops/age/keys.txt`). Every archive is encrypted to both. For a full restore, use `../restore.sh`.
+`<age-private-key>` is either the offline recovery key or, on an intact Pi, the Pi's key (`/root/.config/sops/age/keys.txt`, root only). Every archive is encrypted to both. For a full restore, use `../restore.sh`.

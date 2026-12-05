@@ -8,8 +8,9 @@
 #
 # Teile: affine plane vaultwarden pwas homeassistant pihole (Standard: alle)
 #
-# Schlüssel: der SOPS-Key (~/.config/sops/age/keys.txt) oder, per AGE_IDENTITY=<datei>,
-# der Recovery-Key. backup.sh verschlüsselt jedes Archiv an beide.
+# Als root ausführen (wie bootstrap.sh). Schlüssel: der Pi-Schlüssel
+# (/root/.config/sops/age/keys.txt) oder, per AGE_IDENTITY=<datei>, der Recovery-Key.
+# backup.sh verschlüsselt jedes Archiv an beide.
 #
 # Vorgehen je Teil: App stoppen bzw. auf 0 skalieren, Daten ersetzen, Besitzer setzen,
 # wieder starten. Argo CD würde runterskalierte Deployments sofort zurückdrehen
@@ -21,8 +22,8 @@ set -Eeuo pipefail
 
 BACKUP_ROOT=/mnt/backup
 K3S_STORAGE=/var/lib/rancher/k3s/storage
-IDENTITY=${AGE_IDENTITY:-$HOME/.config/sops/age/keys.txt}
-export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}
+IDENTITY=${AGE_IDENTITY:-/root/.config/sops/age/keys.txt}
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 ALL_PARTS=(affine plane vaultwarden pwas homeassistant pihole)
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -46,7 +47,8 @@ for a in "$@"; do
 done
 [ ${#PARTS[@]} -gt 0 ] || PARTS=("${ALL_PARTS[@]}")
 
-mountpoint -q "$BACKUP_ROOT" || die "$BACKUP_ROOT ist nicht gemountet (Stick eingesteckt? sudo mount /mnt/backup)"
+[ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
+mountpoint -q "$BACKUP_ROOT" || die "$BACKUP_ROOT ist nicht gemountet (Stick eingesteckt? mount /mnt/backup)"
 if [ "$WHEN" = latest ]; then
   DIR=$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' | sort | tail -1)
 else
@@ -83,7 +85,7 @@ pvc_path() {  # $1=namespace $2=pvc-name
   vol=$(kubectl get pvc -n "$1" "$2" -o jsonpath='{.spec.volumeName}' 2>/dev/null) || return 1
   [ -n "$vol" ] || return 1
   p="$K3S_STORAGE/${vol}_${1}_${2}"
-  sudo test -d "$p" || return 1
+  test -d "$p" || return 1
   echo "$p"
 }
 
@@ -91,18 +93,18 @@ pvc_path() {  # $1=namespace $2=pvc-name
 # des Ordners selbst. Das Backup speichert keine Besitzer (rsync --no-o/--no-g).
 owner_of() {  # $1=pfad
   local o
-  o=$(sudo find "$1" -mindepth 1 -printf '%u:%g\n' 2>/dev/null | sort | uniq -c | sort -rn | awk 'NR==1{print $2}')
-  [ -n "$o" ] || o=$(sudo stat -c '%u:%g' "$1")
+  o=$(find "$1" -mindepth 1 -printf '%u:%g\n' 2>/dev/null | sort | uniq -c | sort -rn | awk 'NR==1{print $2}')
+  [ -n "$o" ] || o=$(stat -c '%u:%g' "$1")
   echo "$o"
 }
 
 # Inhalt eines Ordners durch ein tar-Archiv ersetzen
 replace_dir() {  # $1=ziel $2=archiv $3=besitzer
-  sudo find "$1" -mindepth 1 -delete
-  dec "$2" | sudo tar -x -C "$1" --no-same-owner
+  find "$1" -mindepth 1 -delete
+  dec "$2" | tar -x -C "$1" --no-same-owner
   # Nur den Inhalt umstellen: der Ordner selbst behält Besitzer und setgid-Bit
-  sudo find "$1" -mindepth 1 -exec chown -h "$3" {} +
-  sudo find "$1" \( -name '*.sqlite-wal' -o -name '*.sqlite-shm' -o -name '*.sqlite3-wal' -o -name '*.sqlite3-shm' \) -delete
+  find "$1" -mindepth 1 -exec chown -h "$3" {} +
+  find "$1" \( -name '*.sqlite-wal' -o -name '*.sqlite-shm' -o -name '*.sqlite3-wal' -o -name '*.sqlite3-shm' \) -delete
 }
 
 argo_pause() {
@@ -191,8 +193,8 @@ part_pwas() {
   for app in lern-pwa fitness-pwa ausrichtung; do
     part_k8s "$app" '^$' '' '' '' '' "$app-data" "$app.tar.age"
     [ "$DRY" = 1 ] && continue
-    pwa_db=$(sudo find "$(pvc_path "$app" "$app-data")" -maxdepth 1 -name '*.sqlite' | head -1)
-    ok "$app ($(sudo sqlite3 "$pwa_db" 'pragma quick_check;' 2>&1 | head -1))"
+    pwa_db=$(find "$(pvc_path "$app" "$app-data")" -maxdepth 1 -name '*.sqlite' | head -1)
+    ok "$app ($(sqlite3 "$pwa_db" 'pragma quick_check;' 2>&1 | head -1))"
   done
 }
 
@@ -209,16 +211,16 @@ part_pihole() {
   fi
   command -v pihole >/dev/null || die "Pi-hole ist nicht installiert (erst bootstrap.sh)"
   local tmp
-  tmp=$(sudo mktemp -d)
-  dec pihole.tar.age | sudo tar -x -C "$tmp" --no-same-owner
-  sudo systemctl stop pihole-FTL
-  sudo rsync -a --delete "$tmp/etc-pihole/" /etc/pihole/
-  if sudo test -d "$tmp/etc-dnsmasq.d"; then
-    sudo rsync -a --delete "$tmp/etc-dnsmasq.d/" /etc/dnsmasq.d/
+  tmp=$(mktemp -d)
+  dec pihole.tar.age | tar -x -C "$tmp" --no-same-owner
+  systemctl stop pihole-FTL
+  rsync -a --delete "$tmp/etc-pihole/" /etc/pihole/
+  if test -d "$tmp/etc-dnsmasq.d"; then
+    rsync -a --delete "$tmp/etc-dnsmasq.d/" /etc/dnsmasq.d/
   fi
-  sudo chown -R pihole:pihole /etc/pihole
-  sudo rm -rf "$tmp"
-  sudo systemctl start pihole-FTL
+  chown -R pihole:pihole /etc/pihole
+  rm -rf "$tmp"
+  systemctl start pihole-FTL
   ok "pihole ($(dig @127.0.0.1 +short +time=3 +tries=1 example.com A >/dev/null 2>&1 && echo "DNS antwortet" || echo "DNS antwortet NOCH NICHT"))"
 }
 

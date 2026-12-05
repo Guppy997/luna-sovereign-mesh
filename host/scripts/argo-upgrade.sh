@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Spielt einen gemergten argo-cd-Chart-PR ein. Argo CD verwaltet sich nicht
 # selbst: Änderungen an managed-service-catalog/helm/argo-cd wirken erst nach
-# `kubara bootstrap` (docs/operations.md). Auf dem Pi von Hand ausführen:
+# `kubara bootstrap` (docs/operations.md). Auf dem Pi als root von Hand ausführen:
 #
-#   ~/luna-sovereign-mesh/host/scripts/argo-upgrade.sh
+#   /home/aaron/luna-sovereign-mesh/host/scripts/argo-upgrade.sh
 #
 # Ablauf: Klon auf main nachziehen, .env gegen die SOPS-Datei prüfen (kubara
 # schreibt die Hub-Secrets aus .env neu), Dry-Run, nach Rückfrage der echte
@@ -22,11 +22,18 @@ set -Eeuo pipefail
 REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 SECRET_FILE="$REPO/clusters/dev/secrets/kubara-env-secret.yaml"
 CHART="$REPO/managed-service-catalog/helm/argo-cd/Chart.yaml"
-export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
-export KUBECONFIG="$HOME/.kube/config"
+OPERATOR=aaron
+export SOPS_AGE_KEY_FILE=/root/.config/sops/age/keys.txt
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
+# Der Klon gehört aaron. Git läuft deshalb als aaron: als root würde git den Klon
+# ablehnen (dubious ownership) oder Dateien in .git anlegen, die repo-sync nicht
+# mehr schreiben kann.
+git_op() { runuser -u "$OPERATOR" -- git -C "$REPO" "$@"; }
+
+[ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
 
 # Beide 0600 und beim Beenden gelöscht: MASKFILE hält die Secret-Werte für
 # mask(), OUT kurz die ungefilterte kubara-Ausgabe (wie in bootstrap.sh)
@@ -65,11 +72,11 @@ running_version() {
 cd "$REPO"
 
 log "Klon auf main"
-[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Klon steht nicht auf main"
-[ -z "$(git status --porcelain --untracked-files=no)" ] || die "Uncommittete Änderungen im Klon"
-git fetch -q origin main
-git merge -q --ff-only origin/main
-echo "    $(git log -1 --format='%h %s')"
+[ "$(git_op rev-parse --abbrev-ref HEAD)" = main ] || die "Klon steht nicht auf main"
+[ -z "$(git_op status --porcelain --untracked-files=no)" ] || die "Uncommittete Änderungen im Klon"
+git_op fetch -q origin main
+git_op merge -q --ff-only origin/main
+echo "    $(git_op log -1 --format='%h %s')"
 
 want=$(chart_version)
 have=$(running_version)

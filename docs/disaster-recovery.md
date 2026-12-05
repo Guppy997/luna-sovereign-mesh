@@ -47,19 +47,20 @@ In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `lu
 
 ### 3. Clone the repository and restore the age key
 
+Everything from here on runs as root (`ssh root@<ip>`). The clone belongs to `aaron`, because repo-sync and the reports run as `aaron` from it; the Pi's key belongs to root alone.
+
 ```bash
-sudo apt-get update && sudo apt-get install -y git age
-git clone https://github.com/Guppy997/luna-sovereign-mesh.git ~/luna-sovereign-mesh
-mkdir -p ~/.config/sops/age
+apt-get update && apt-get install -y git age
+runuser -u aaron -- git clone https://github.com/Guppy997/luna-sovereign-mesh.git /home/aaron/luna-sovereign-mesh
+install -d -m 0700 /root/.config/sops/age
 ```
 
-Then either copy the Pi's SOPS key to `~/.config/sops/age/keys.txt`, or recover it from the stick with the recovery key:
+Then either copy the Pi's SOPS key to `/root/.config/sops/age/keys.txt`, or recover it from the stick with the recovery key:
 
 ```bash
-sudo mkdir -p /mnt/backup && sudo mount UUID=6A36-8E61 /mnt/backup
+mkdir -p /mnt/backup && mount UUID=6A36-8E61 /mnt/backup
 latest=$(ls -1d /mnt/backup/20??-??-?? | sort | tail -1)
-age -d -i /path/to/recovery-key.txt "$latest/sops-age-key.txt.age" > ~/.config/sops/age/keys.txt
-chmod 600 ~/.config/sops/age/keys.txt
+(umask 077; age -d -i /path/to/recovery-key.txt "$latest/sops-age-key.txt.age" > /root/.config/sops/age/keys.txt)
 ```
 
 The recovery key alone also works as `keys.txt`: every SOPS file is encrypted to both keys. Restoring the original key keeps the Pi's identity unchanged for future backups.
@@ -67,22 +68,25 @@ The recovery key alone also works as `keys.txt`: every SOPS file is encrypted to
 ### 4. Bootstrap
 
 ```bash
-cd ~/luna-sovereign-mesh
+cd /home/aaron/luna-sovereign-mesh
 ./bootstrap.sh
 ```
 
-It stops twice for a login: GitHub (browser or device code) and Tailscale (link). Everything else runs unattended:
+It runs as root only and stops once, for the Tailscale login (link). It needs no GitHub login: the repository is public. Everything else runs unattended:
 
-- **Packages and tools** at the versions running on 2026-10-24: k3s, Docker, Tailscale (held), sops, yq, kubara, Beszel agent.
+- **Packages and tools** at pinned versions, each checked against its SHA-256: k3s, Tailscale, sops, age, yq, kubara, Beszel agent.
 - **Host configuration from `host/`:** sysctl, journald, UFW, fstab entry for the stick, cron jobs, DNS watchdog, unattended-upgrades → ntfy.
 - **DNS:** Unbound, then Pi-hole with the base config from `host/pihole/pihole.base.toml`.
-- **Host apps:** Lern-PWA, Fitness-PWA, Ausrichtung and Home Assistant, started with empty data.
 - **Cluster:**
   - all secrets from `clusters/dev/secrets/` via `sops -d | kubectl apply`;
   - Argo CD via `kubara bootstrap`, with `.env` generated from the encrypted `kubara-env-secret.yaml`;
   - the `homer-dashboard` label fix;
   - every `clusters/dev/apps/*-application.yaml`;
-  - the `tailscale serve` port map.
+  - the `tailscale serve` port map;
+  - the account `claude` for the AI assistant (read-only).
+- **Last:** sudo only with a YubiKey plugged into the Pi.
+
+The apps (Lern-PWA, Fitness-PWA, Ausrichtung, Home Assistant and the rest) come from Argo CD and start with empty data. The operator account `aaron` gets no cluster access: cluster admin is root only.
 
 `./bootstrap.sh host` and `./bootstrap.sh cluster` run one half only.
 
