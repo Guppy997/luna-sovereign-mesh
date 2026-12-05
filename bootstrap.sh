@@ -273,6 +273,33 @@ setup_dns() {
 }
 
 # ── Tailscale ────────────────────────────────────────────────────────────────
+# Anmeldung ohne Browser: mit dem OAuth-Client aus host/secrets/tailscale-oauth.yaml
+# (Scope auth_keys, Tag tag:pi). Der Pi wird damit ein Gerät mit Tag: sein Schlüssel
+# läuft nicht ab, Exit-Node gibt autoApprovers frei (docs/disaster-recovery.md).
+# Das Secret geht über eine Datei nur für root an tailscale ("file:"), nie als
+# Argument, sonst stünde es kurz in der Prozessliste. Fehlt die Datei: Link wie bisher.
+TS_OAUTH="$REPO/host/secrets/tailscale-oauth.yaml"
+tailscale_login() {
+  local flags=(--advertise-exit-node --accept-dns=true)
+  if [ ! -f "$TS_OAUTH" ]; then
+    warn "Kein OAuth-Client ($TS_OAUTH). Den angezeigten Link im Browser öffnen:"
+    tailscale up "${flags[@]}"
+    return
+  fi
+  local dir secret
+  dir=$(mktemp -d)   # 0700, nur root
+  secret=$(sops -d --extract '["client_secret"]' "$TS_OAUTH") \
+    || die "$TS_OAUTH lässt sich nicht entschlüsseln"
+  [[ "$secret" == tskey-client-* ]] || { rm -rf "$dir"; die "client_secret in $TS_OAUTH ist kein OAuth-Client-Secret (tskey-client-…)"; }
+  printf '%s?ephemeral=false&preauthorized=true' "$secret" > "$dir/key"
+  unset secret
+  local rc=0
+  tailscale up "${flags[@]}" --advertise-tags=tag:pi --auth-key="file:$dir/key" || rc=$?
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] || die "tailscale up mit dem OAuth-Client fehlgeschlagen (tag:pi in tagOwners? Client widerrufen?)"
+  ok "angemeldet mit dem OAuth-Client (tag:pi)"
+}
+
 setup_tailscale() {
   log "Tailscale"
   # UDP 41642 statt 41641: Auf 41641 kommt keine Direktverbindung zu open-claw
@@ -284,8 +311,7 @@ setup_tailscale() {
     systemctl restart tailscaled
   fi
   if ! tailscale status >/dev/null 2>&1; then
-    warn "Tailscale ist noch nicht angemeldet. Den angezeigten Link im Browser öffnen:"
-    tailscale up --advertise-exit-node --accept-dns=true
+    tailscale_login
   fi
   # Auto-Update an. Seit 1.104 nimmt tailscale serve nur noch Verbindungen über
   # tailscale0 an; Host und Cluster sprechen deshalb interne Adressen an, nicht

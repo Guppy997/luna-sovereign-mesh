@@ -41,7 +41,7 @@ There are two files because age refuses to mix plugin recipients with native pos
 
 | What | Recipients |
 |---|---|
-| SOPS files under `clusters/*/secrets/` (`.sops.yaml`) | all four: Pi, paper, YubiKey 1, YubiKey 2. SOPS wraps its data key for each recipient separately, so mixing is not a problem there. |
+| SOPS files under `clusters/*/secrets/` and `host/secrets/` (`.sops.yaml`) | all four: Pi, paper, YubiKey 1, YubiKey 2. SOPS wraps its data key for each recipient separately, so mixing is not a problem there. |
 | Nightly backups (`host/backup.sh`) | Pi and paper. The YubiKeys reach them through the Pi's key, and backups do not depend on the plugin. |
 
 ## Common commands

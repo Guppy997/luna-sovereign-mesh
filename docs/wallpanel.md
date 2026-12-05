@@ -60,8 +60,10 @@ For personal devices this does not matter, as they may reach every port anyway.
 ],
 ```
 
-Tagged devices do not expire, so the panel keeps its key. The Pi is still a user device and does
-expire: disable key expiry for `raspberrypi-1`, or the panel goes dark with it.
+Tagged devices do not expire, so the panel keeps its key. From v2 on the Pi is tagged as well
+(`tag:pi`, [disaster-recovery.md](disaster-recovery.md#tailscale-oauth-client-for-the-pi-once)), so
+neither expires. The `hosts` entries pin tailnet addresses, which change with a rebuild; for the Pi,
+`tag:pi` in `dst` avoids that.
 
 ## Secrets on the panel
 
