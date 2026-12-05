@@ -4,7 +4,7 @@
 # Hintergrund: unattended-upgrades kann nur per Mail berichten und warf deshalb
 # täglich "No /usr/bin/mail or /usr/sbin/sendmail" in den Log — es gibt auf dem
 # Pi bewusst keinen MTA. Statt einen MTA nachzurüsten meldet dieses Skript über
-# denselben ntfy-Topic wie die übrigen Alerts (s. check-ts-key-expiry.sh).
+# denselben ntfy-Topic wie die übrigen Alerts (NTFY_URL in config/site.env).
 #
 # Aufruf per ExecStopPost aus apt-daily-upgrade.service, läuft also direkt
 # nachdem der tägliche Upgrade-Lauf fertig ist — kein Rätselraten über die
