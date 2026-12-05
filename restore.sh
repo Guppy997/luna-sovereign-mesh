@@ -12,6 +12,12 @@
 # (/root/.config/sops/age/keys.txt) oder, per AGE_IDENTITY=<datei>, der Recovery-Key.
 # backup.sh verschlüsselt jedes Archiv an beide.
 #
+# Direkt nach bootstrap.sh aufrufbar: Jeder Cluster-Teil wartet erst, bis seine
+# Argo-App Synced/Healthy ist (damit auch Postgres) und seine Volumes gebunden sind,
+# höchstens RESTORE_WAIT_MIN Minuten (Standard 15). Ein Teil, der nicht bereit wird
+# oder scheitert, wird übersprungen; die anderen laufen weiter, am Ende steht die
+# Liste und der Exit-Code ist 1.
+#
 # Vorgehen je Teil: App stoppen bzw. auf 0 skalieren, Daten ersetzen, Besitzer setzen,
 # wieder starten. Argo CD würde runterskalierte Deployments sofort zurückdrehen
 # (selfHeal), deshalb wird die jeweilige Application währenddessen per
@@ -25,6 +31,7 @@ K3S_STORAGE=/var/lib/rancher/k3s/storage
 IDENTITY=${AGE_IDENTITY:-/root/.config/sops/age/keys.txt}
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 ALL_PARTS=(affine plane vaultwarden pwas homeassistant pihole)
+WAIT_MIN=${RESTORE_WAIT_MIN:-15}
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
@@ -46,6 +53,7 @@ for a in "$@"; do
   esac
 done
 [ ${#PARTS[@]} -gt 0 ] || PARTS=("${ALL_PARTS[@]}")
+[[ "$WAIT_MIN" =~ ^[0-9]+$ ]] || die "RESTORE_WAIT_MIN muss eine Zahl sein (Minuten)"
 
 [ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
 mountpoint -q "$BACKUP_ROOT" || die "$BACKUP_ROOT ist nicht gemountet (Stick eingesteckt? mount /mnt/backup)"
@@ -82,7 +90,8 @@ verify() {  # $1=archiv
 # Wie pvc_path() in host/backup.sh
 pvc_path() {  # $1=namespace $2=pvc-name
   local vol p
-  vol=$(kubectl get pvc -n "$1" "$2" -o jsonpath='{.spec.volumeName}' 2>/dev/null) || return 1
+  # || true in der Ersetzung: Eine fehlende PVC ist hier kein Fehler (wait_ready fragt wiederholt)
+  vol=$(kubectl get pvc -n "$1" "$2" -o jsonpath='{.spec.volumeName}' 2>/dev/null || true)
   [ -n "$vol" ] || return 1
   p="$K3S_STORAGE/${vol}_${1}_${2}"
   test -d "$p" || return 1
@@ -105,6 +114,33 @@ replace_dir() {  # $1=ziel $2=archiv $3=besitzer
   # Nur den Inhalt umstellen: der Ordner selbst behält Besitzer und setgid-Bit
   find "$1" -mindepth 1 -exec chown -h "$3" {} +
   find "$1" \( -name '*.sqlite-wal' -o -name '*.sqlite-shm' -o -name '*.sqlite3-wal' -o -name '*.sqlite3-shm' \) -delete
+}
+
+# Was einer App noch fehlt; leer, wenn sie bereit ist
+not_ready() {  # $1=app/namespace, dann die PVC-Namen
+  local app=$1 state pvc
+  shift
+  state=$(kubectl -n argocd get application "luna-sovereign-mesh-$app" \
+    -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+  [ "$state" = Synced/Healthy ] || echo "Argo-App ${state:-fehlt}"
+  for pvc in "$@"; do
+    pvc_path "$app" "$pvc" >/dev/null || echo "PVC $pvc"
+  done
+}
+
+wait_ready() {  # wie not_ready; wartet höchstens WAIT_MIN Minuten
+  local deadline missing last=0
+  deadline=$(( $(date +%s) + WAIT_MIN * 60 ))
+  while :; do
+    missing=$(not_ready "$@" | paste -sd, - | sed 's/,/, /g')
+    [ -z "$missing" ] && return 0
+    [ "$(date +%s)" -ge "$deadline" ] && die "$1 nach $WAIT_MIN min nicht bereit: $missing"
+    if [ $(( $(date +%s) - last )) -ge 60 ]; then
+      printf '    warte auf %s: %s\n' "$1" "$missing"
+      last=$(date +%s)
+    fi
+    sleep 10
+  done
 }
 
 argo_pause() {
@@ -165,15 +201,20 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
   shift 6
   log "$app"
   if [ -n "$sql" ]; then verify "$sql"; fi
-  local args=("$@") i
-  for ((i = 0; i < ${#args[@]}; i += 2)); do verify "${args[i+1]}"; done
+  local args=("$@") i pvcs=()
+  for ((i = 0; i < ${#args[@]}; i += 2)); do verify "${args[i+1]}"; pvcs+=("${args[i]}"); done
   if [ "$DRY" = 1 ]; then
+    local missing
+    missing=$(not_ready "$app" "${pvcs[@]}" | paste -sd, - | sed 's/,/, /g')
+    if [ -n "$missing" ]; then plan "warten, bis $app bereit ist (fehlt: $missing)"; fi
     plan "Argo-App luna-sovereign-mesh-$app anhalten, in $app alles außer /$keep/ auf 0 skalieren"
     if [ -n "$sql" ]; then plan "Datenbank $pgdb neu anlegen und aus $sql füllen"; fi
     for ((i = 0; i < ${#args[@]}; i += 2)); do plan "PVC $app/${args[i]} leeren und aus ${args[i+1]} füllen"; done
     plan "wieder hochskalieren, Argo-App fortsetzen"
     return
   fi
+  wait_ready "$app" "${pvcs[@]}"
+  ok "$app bereit"
   argo_pause "$app"
   trap 'argo_resume "'"$app"'"; die "Abbruch in Zeile $LINENO (exit $?)"' ERR
   scale_down "$app" "$keep"
@@ -224,10 +265,19 @@ part_pihole() {
   ok "pihole ($(dig @127.0.0.1 +short +time=3 +tries=1 example.com A >/dev/null 2>&1 && echo "DNS antwortet" || echo "DNS antwortet NOCH NICHT"))"
 }
 
-# ── Ablauf ───────────────────────────────────────────────────────────────────
-log "Backup $(basename "$DIR")$([ "$DRY" = 1 ] && echo " (Dry-Run, es wird nichts geschrieben)")"
-for p in "${PARTS[@]}"; do
-  case "$p" in
+# Ein Teil läuft in einer Subshell: Ein Fehler (die, ERR) beendet nur ihn.
+# Dafür sind errexit und der ERR-Trap im Aufrufer kurz aus; in der Subshell gelten
+# sie wieder, weil sie nicht als Bedingung (||, if) aufgerufen wird.
+run_part() {
+  (
+    set -e
+    trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
+    part "$1"
+  )
+}
+
+part() {
+  case "$1" in
     affine)       part_k8s affine 'postgres|redis' postgres-0 postgres affine affine-postgres.sql.age \
                     affine-storage affine-storage.tar.age ;;
     plane)        part_k8s plane 'postgresql|redis|rabbitmq|valkey' postgresql-0 postgresql plane plane-postgres.sql.age \
@@ -237,5 +287,23 @@ for p in "${PARTS[@]}"; do
     homeassistant) part_homeassistant ;;
     pihole)       part_pihole ;;
   esac
+}
+
+# ── Ablauf ───────────────────────────────────────────────────────────────────
+log "Backup $(basename "$DIR")$([ "$DRY" = 1 ] && echo " (Dry-Run, es wird nichts geschrieben)")"
+FAILED=()
+for p in "${PARTS[@]}"; do
+  set +e
+  trap - ERR
+  run_part "$p"
+  rc=$?
+  set -e
+  trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
+  [ "$rc" -eq 0 ] || FAILED+=("$p")
 done
+if [ ${#FAILED[@]} -gt 0 ]; then
+  log "Fertig, aber nicht zurückgespielt: ${FAILED[*]}"
+  echo "    Einzeln wiederholen: $0 $WHEN ${FAILED[*]}"
+  exit 1
+fi
 log "Fertig$([ "$DRY" = 1 ] && echo " (Dry-Run)")"
