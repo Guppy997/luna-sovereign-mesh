@@ -32,7 +32,12 @@ v0.9 sets the cluster label `homer-dashboard=enabled` regardless of `config.yaml
 
 ```bash
 kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite
+# kubara always writes a username and password into the repository secret; Argo CD reads anonymously
+kubectl -n argocd patch secret https-init-repo-access --type=merge \
+  -p '{"data":{"username":null,"password":null,"forceHttpBasicAuth":null}}'
 ```
+
+`bootstrap.sh` and `host/scripts/argo-upgrade.sh` run both commands themselves.
 
 ## Kyverno policies stay on `ClusterPolicy`
 
@@ -82,16 +87,14 @@ What happens at night (Europe/Berlin):
 
 | Time | What | Where |
 |---|---|---|
-| 01:30 | Renovate checks every own repo that has a `renovate.json`, opens PRs (weekends) and merges those its rules allow once all checks are green | `host/renovate/run-renovate.sh` |
-| 02:15 | unattended-upgrades: Ubuntu security updates and Docker | `host/apt/`, timer drop-in |
-| 03:00–03:50 | Backups (USB stick, then the host apps' SQLite files) | `host/backup.sh`, crontab |
-| 04:15 | pi-autodeploy: host apps, this clone, `~/luna-pwa`, Home Assistant | `host/scripts/pi-autodeploy.sh` |
+| per `renovate.json` | Renovate (GitHub app, not on the Pi) checks every own repo that has a `renovate.json`, opens PRs and merges those its rules allow once all checks are green | `renovate.json`, shared preset |
+| 02:15 | unattended-upgrades: Ubuntu security updates | `host/apt/`, timer drop-in |
+| 03:00 | Backup to the USB stick, encrypted | `host/backup.sh`, `/etc/cron.d/pi-backup` |
+| 04:15 | repo-sync: fast-forwards this clone, no credentials | `host/scripts/repo-sync.sh` |
 | Sun 04:30 | Reboot, only if `/var/run/reboot-required` exists | `host/scripts/reboot-if-required.sh` |
 | 07:00 | Cluster health digest | `clusters/dev/apps/automation` |
-| Sun 18:00 | Weekly report: stale PRs, majors waiting, deploys, backups, key expiry | `host/scripts/weekly-report.sh` |
+| Sun 18:00 | Weekly report: stale PRs and majors waiting (public repos), repo-sync, backups, key expiry | `host/scripts/weekly-report.sh` |
 | hourly | Heartbeat to an external watchdog, which sends an e-mail when the Pi goes silent | `host/scripts/heartbeat.sh` |
-
-Renovate merges at 01:30, so an update that breaks a cluster app shows up in the 07:00 digest the same morning.
 
 **Merges on its own:** in the app repos everything the shared preset
 [`Guppy997/renovate-config`](https://github.com/Guppy997/renovate-config) allows (patch, minor and digests
@@ -103,32 +106,21 @@ updates of charts and manifests, and minor updates of the stateless helper image
 - Argo CD: after merging an `argo-cd` chart PR, run `host/scripts/argo-upgrade.sh` on the Pi (see
   "`kubara bootstrap` re-enables `homer-dashboard`" above; the script resets the label).
 - k3s: Renovate bumps `K3S_VERSION` in `bootstrap.sh`; the PR contains the install command.
-- Home Assistant: merge the PR after reading the breaking changes; pi-autodeploy applies it at 04:15.
+- Home Assistant: merge the PR after reading the breaking changes; Argo CD rolls it out.
 - Wedding-Kids-PWA (production, not on this Pi) keeps Dependabot security PRs and manual deploys.
 
-Renovate itself runs a pinned image (version and digest in `host/renovate/run-renovate.sh`), because it
-runs with the full GitHub token. It updates that line on its own, three days after a release at the earliest.
+Renovate runs as the GitHub app, so no Renovate token lives on the Pi. The Pi holds no GitHub credentials
+at all: the clone, repo-sync and Argo CD read the public repository anonymously.
 
-### pi-autodeploy
+### repo-sync
 
-For each app in `host/apps.txt`, pi-autodeploy only deploys when the clone is clean and on `main` and all
-check runs of the new commit are green. It runs the app's own backup first, then `docker compose build
---pull` and `up -d`, and waits until `backend` and `frontend` are healthy. Otherwise it resets to the old
-commit, rebuilds, and reports via ntfy. A commit that failed is remembered in
-`~/.local/state/pi-autodeploy/<app>.failed` and not retried; the next commit on `main` is.
-
-Local commits on the Pi are never overwritten: a dirty clone, another branch, or commits that are not on
-GitHub make it skip that clone and send a warning.
+At 04:15, [`repo-sync.sh`](../host/scripts/repo-sync.sh) fast-forwards this clone to `origin/main`, so host
+scripts and units are current. It only does so on a clean `main`; otherwise it skips and reports via ntfy.
+The apps themselves are rolled out by Argo CD.
 
 ```bash
-~/luna-sovereign-mesh/host/scripts/pi-autodeploy.sh --dry-run
-journalctl -u pi-autodeploy --since -7d -o cat
-
-# Test the rollback path: move one app a commit back, deploy with a forced failure, clean up
-git -C ~/ausrichtung reset --hard HEAD~1
-~/luna-sovereign-mesh/host/scripts/pi-autodeploy.sh --simulate-fail ausrichtung
-rm ~/.local/state/pi-autodeploy/ausrichtung.failed
-~/luna-sovereign-mesh/host/scripts/pi-autodeploy.sh
+~/luna-sovereign-mesh/host/scripts/repo-sync.sh --dry-run
+journalctl -u repo-sync --since -7d -o cat
 ```
 
 ### External watchdog
@@ -157,16 +149,10 @@ report lists it as a to-do.
 ### Installing or changing the automation
 
 The scripts run straight from this clone, so a merged change to a script is live after the next
-fast-forward (pi-autodeploy, 04:15). Units, timers, the crontab and the apt config are installed by
+fast-forward (repo-sync, 04:15). Units, timers and the apt config are installed by
 `host/updates.sh`, which `bootstrap.sh` also calls. It is safe to re-run:
 
 ```bash
 git -C ~/luna-sovereign-mesh pull --ff-only
 ~/luna-sovereign-mesh/host/updates.sh
-```
-
-Renovate dry run, changes nothing on GitHub (the result is in the newest log under `~/renovate/logs/`):
-
-```bash
-RENOVATE_DRY_RUN=full ~/renovate/run-renovate.sh
 ```

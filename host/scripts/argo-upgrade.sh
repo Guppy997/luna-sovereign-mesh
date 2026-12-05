@@ -13,6 +13,10 @@
 # kubara druckt das Argo-CD-Passwort im Klartext. Jede kubara-Ausgabe läuft
 # deshalb durch mask(): Alle Secret-Werte aus der SOPS-Datei werden durch ***
 # ersetzt, dazu alles hinter "password"/"passwort".
+#
+# Argo CD liest das Repo ohne Zugangsdaten: ein Git-Token aus der SOPS-Datei
+# wird nicht verglichen, und nach kubara werden Benutzer und Passwort wieder aus
+# dem Repo-Secret entfernt (wie anonymous_repo_access() in bootstrap.sh).
 set -Eeuo pipefail
 
 REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
@@ -79,7 +83,7 @@ log ".env gegen SOPS prüfen"
 sops -d --extract '["stringData"]' --output-type json "$SECRET_FILE" \
   | jq -r 'to_entries[] | .value' >"$MASKFILE"
 mismatch=$(sops -d --extract '["stringData"]' --output-type json "$SECRET_FILE" \
-  | jq -r 'to_entries[] | "\(.key)=\(.value)"' \
+  | jq -r 'to_entries[] | select(.key != "ARGOCD_GIT_PAT_OR_PASSWORD") | "\(.key)=\(.value)"' \
   | while IFS= read -r line; do grep -Fxq -- "$line" .env || echo "${line%%=*}"; done)
 [ -z "$mismatch" ] || die "In .env fehlen oder weichen ab (nur Schlüssel): $(echo "$mismatch" | tr '\n' ' ')
        Entweder .env an die SOPS-Datei angleichen oder die SOPS-Datei per PR aktualisieren."
@@ -103,6 +107,9 @@ mask <"$OUT" | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
 # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
 kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
 echo "    homer-dashboard=disabled"
+kubectl -n argocd patch secret https-init-repo-access --type=merge \
+  -p '{"data":{"username":null,"password":null,"forceHttpBasicAuth":null}}' >/dev/null
+echo "    Repo-Zugang ohne Zugangsdaten"
 
 log "Warten auf Argo CD"
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=10m

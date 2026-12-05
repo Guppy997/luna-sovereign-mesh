@@ -2,8 +2,11 @@
 # Wochenbericht per ntfy, sonntags 18:00: alles rund um Updates in einer
 # Nachricht. Den Zustand des Clusters meldet schon der tägliche Health-Digest
 # (07:00, clusters/dev/apps/automation), hier steht nur, was dort fehlt:
-#   - offene PRs aller eigenen Repos (auch Dependabot bei Wedding-Kids-PWA) und
-#     Majors, die im Dependency Dashboard auf ein Häkchen warten
+#   - offene PRs der öffentlichen eigenen Repos (auch Dependabot bei
+#     Wedding-Kids-PWA) und Majors, die im Dependency Dashboard auf ein Häkchen
+#     warten. Anonym über die Such-API: keine GitHub-Zugangsdaten auf dem Pi,
+#     private Repos sieht der Bericht deshalb nicht (Renovate meldet sich dort
+#     als GitHub-App selbst)
 #   - ob repo-sync den Klon nachgezogen oder übersprungen hat
 #   - ausstehender Neustart, apt-Updates (Renovate läuft als GitHub-App, seine
 #     PRs stehen oben bei den offenen PRs)
@@ -14,7 +17,7 @@ set -uo pipefail
 
 # shellcheck source=../../config/site.env
 . "$(dirname "$(readlink -f "$0")")/../../config/site.env"
-OWNERS=(); for o in $GITHUB_OWNERS; do OWNERS+=(--owner "$o"); done
+USERS=""; for o in $GITHUB_OWNERS; do USERS+=" user:$o"; done
 PRINT=0
 [ "${1:-}" = "--print" ] && PRINT=1
 
@@ -23,23 +26,28 @@ info=()   # nur zur Kenntnis
 now=$(date +%s)
 
 # ── GitHub ───────────────────────────────────────────────────────────────────
-if prs=$(gh search prs "${OWNERS[@]}" --state open --archived=false --limit 100 \
-           --json repository,number,title,createdAt 2>/dev/null); then
+# Ohne Token: 10 Suchanfragen pro Minute, hier sind es zwei pro Woche
+gh_search() {  # $1=Suchanfrage → JSON-Liste der Treffer
+  curl -sfG --max-time 20 -H 'Accept: application/vnd.github+json' \
+    --data-urlencode "q=$1$USERS" --data-urlencode per_page=100 \
+    https://api.github.com/search/issues | jq -e '.items'
+}
+
+if prs=$(gh_search "is:pr is:open archived:false" 2>/dev/null); then
   # PRs, die älter als 3 Tage sind: Renovate-Automerge hätte sie sonst längst erledigt
   stale=$(jq -r --argjson now "$now" '.[]
-    | select(($now - (.createdAt | fromdateiso8601)) > 3*86400)
-    | "\(.repository.name)#\(.number) \(.title[0:70])"' <<<"$prs")
+    | select(($now - (.created_at | fromdateiso8601)) > 3*86400)
+    | "\(.repository_url | split("/") | last)#\(.number) \(.title[0:70])"' <<<"$prs")
   total=$(jq length <<<"$prs")
   [ -n "$stale" ] && todo+=("PRs, die seit über 3 Tagen offen sind:\n$(sed 's/^/• /' <<<"$stale")")
   [ "$total" -gt 0 ] && [ -z "$stale" ] && info+=("$total offene PRs, alle jünger als 3 Tage")
 else
-  todo+=("GitHub nicht erreichbar (gh search)")
+  todo+=("GitHub nicht erreichbar (Such-API)")
 fi
 
-if dash=$(gh search issues "${OWNERS[@]}" --state open --archived=false --match title \
-            "Dependency Dashboard" --json repository,body 2>/dev/null); then
-  majors=$(jq -r '.[] | (.body | [scan("- \\[ \\] <!-- approve-branch=")] | length) as $n
-                  | select($n > 0) | "\(.repository.name): \($n)"' <<<"$dash")
+if dash=$(gh_search 'is:issue is:open archived:false in:title "Dependency Dashboard"' 2>/dev/null); then
+  majors=$(jq -r '.[] | ((.body // "") | [scan("- \\[ \\] <!-- approve-branch=")] | length) as $n
+                  | select($n > 0) | "\(.repository_url | split("/") | last): \($n)"' <<<"$dash")
   [ -n "$majors" ] && info+=("Majors warten auf ein Häkchen im Dependency Dashboard:\n$(sed 's/^/• /' <<<"$majors")")
 fi
 

@@ -132,4 +132,4 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 - **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.
 - **Not in the backup, start empty:** Loki logs, Prometheus metrics, Beszel history, the ntfy message cache. Dashboards and alert rules are in Git.
-- **Expiry dates:** the Tailscale node key of `raspberrypi-1` (check `~/renovate/check-ts-key-expiry.sh`), the GitHub token in `kubara-env-secret.yaml`, and the ghcr pull token. An expired token shows up as failed syncs or failed image pulls.
+- **Expiry dates:** the Tailscale node key of the Pi (the weekly report warns 30 days ahead) and the registry pull token. An expired pull token shows up as failed image pulls. Argo CD needs no GitHub token any more, so the failure of the [2026-07-05 incident](incidents/2026-07-05-argocd-github-token-expiry.md) cannot recur.
