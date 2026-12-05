@@ -303,8 +303,16 @@ part() {
     plane)        part_k8s plane 'postgresql|redis|rabbitmq|valkey' postgresql-0 postgresql plane plane-postgres.sql.age \
                     minio-data minio-data.tar.age ;;
     vaultwarden)  part_k8s vaultwarden '^$' '' '' '' '' vaultwarden-data vaultwarden-data.tar.age ;;
-    # Benutzer, Passkeys, OIDC-Clients; passt nur zum ENCRYPTION_KEY aus SOPS
-    pocket-id)    part_k8s pocket-id '^$' '' '' '' '' pocket-id-data pocket-id.tar.age ;;
+    # Benutzer, Passkeys, OIDC-Clients; passt nur zum ENCRYPTION_KEY aus SOPS.
+    # Backups von vor v2 (v2-migration) haben noch kein Archiv: kein Fehler, Pocket ID
+    # startet dann leer und wird in Phase 5.4 eingerichtet.
+    pocket-id)
+      if [ -f "$DIR/pocket-id.tar.age" ]; then
+        part_k8s pocket-id '^$' '' '' '' '' pocket-id-data pocket-id.tar.age
+      else
+        log "pocket-id"
+        ok "kein Archiv in diesem Backup (älter als v2): Pocket ID startet leer"
+      fi ;;
     pwas)         part_pwas ;;
     homeassistant) part_homeassistant ;;
     pihole)       part_pihole ;;
