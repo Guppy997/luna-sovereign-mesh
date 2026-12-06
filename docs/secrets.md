@@ -101,13 +101,15 @@ Then build both fields with the lines under "Registry login" above.
 
 Steps 1 to 3 in [disaster-recovery.md](disaster-recovery.md#tailscale-oauth-client-for-the-pi-once): the policy entries for `tag:pi` (`tagOwners`, `autoApprovers` for the exit node), then the client:
 
+Admin console → Settings → **Trust credentials** → **+ Credential** → **OAuth** (older consoles call the page "OAuth clients"; the "Keys" page only makes auth keys and API tokens, which expire).
+
 | Setting | Value |
 |---|---|
 | Description | `luna pi bootstrap` |
-| Scope | Auth Keys, write |
+| Scope | Auth Keys: Write, nothing else ("OAuth Keys" is a different scope: it could create new clients) |
 | Tags | `tag:pi` |
 
-The file does not exist yet; `sops edit host/secrets/tailscale-oauth.yaml` creates it, with the one line `client_secret: tskey-client-…`.
+The file is new, so it is created encrypted from stdin, with the one line `client_secret: tskey-client-…` ([disaster-recovery.md, step 3](disaster-recovery.md#tailscale-oauth-client-for-the-pi-once)). Encrypting needs no touch.
 
 ### Tailscale OAuth client for the app sidecars (`tailscale-pwa-oauth`)
 
