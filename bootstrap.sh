@@ -519,7 +519,7 @@ wait_calm() {
   deadline=$(( $(date +%s) + CALM_MAX_MIN * 60 ))
   while :; do
     load=$(cut -d' ' -f1 /proc/loadavg)
-    psi=$(awk '/^full/ { sub("avg60=", "", $3); print $3 }' /proc/pressure/memory 2>/dev/null)
+    psi=$(awk '/^full/ { sub("avg60=", "", $3); print $3 }' /proc/pressure/memory 2>/dev/null) || true
     psi=${psi:-0}
     if awk -v l="$load" -v p="$psi" -v c="$cores" 'BEGIN { exit !(l < 2 * c && p < 5) }'; then
       ok "Knoten ruhig (Last $load, Speicherdruck $psi %)"
