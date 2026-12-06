@@ -62,6 +62,13 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **MinIO for Plane from Chainguard:** MinIO no longer publishes free images (`minio/minio` and `minio/mc` are gone
+  from Docker Hub, quay.io needs a login); v1 only ran from the node's image cache, so the VM rebuild could not
+  pull it. MinIO and the `minio-init` job now use `cgr.dev/chainguard/minio` and `minio-client`, pinned by digest
+  because Chainguard publishes only `latest` for free. The job needs no shell: `mc` reaches MinIO through
+  `MC_HOST_local`.
+- **Postgres for AFFiNE and Plane gets a startup probe** (up to 10 minutes). In the VM test the liveness probe
+  killed both databases while they were still starting under load (exit 137), 88 times in six hours.
 - **The bootstrap sets up zram swap** (4 GB, zstd, `vm.page-cluster=0`), as on the v1 Pi since the
   [2026-06-12 incident](docs/incidents/2026-06-12-argocd-oom-crashloop.md). It had been added by hand and was
   missing from the rebuild: the VM test froze the same way, with the kernel re-reading evicted program code at

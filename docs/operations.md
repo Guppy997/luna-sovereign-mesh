@@ -45,11 +45,14 @@ kubectl -n argocd patch secret https-init-repo-access --type=merge \
 to them. Without `policyType: ClusterPolicy` (customer values), Alloy and node-exporter (hostPath, host ports)
 and k3s ServiceLB (sysctls) are rejected at admission. Moving the exclusions to `vpolExcludeByPolicy` is open.
 
-## MinIO images are no longer on Docker Hub
+## MinIO images come from Chainguard
 
-`minio/minio` and `minio/mc` return *repository does not exist*. Both run with `imagePullPolicy: IfNotPresent`
-from the image cached on the node. If the node's image store is lost, MinIO will not start again: a new
-image source or a replacement is needed.
+MinIO no longer publishes free images: `minio/minio` and `minio/mc` return *repository does not exist* on
+Docker Hub, and quay.io needs a login. Plane's MinIO and the `minio-init` job use `cgr.dev/chainguard/minio` and
+`cgr.dev/chainguard/minio-client`. Chainguard publishes only `latest` for free, so both are pinned by digest;
+a new digest is a deliberate update. The client image has no shell, so the job reaches MinIO through
+`MC_HOST_local` instead of `mc alias set`. MinIO itself is archived upstream; moving Plane to a maintained S3
+server (Garage, SeaweedFS) is open for after v2.0.
 
 ## Postgres 16 → 18 (2026-10-04)
 
