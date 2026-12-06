@@ -431,6 +431,65 @@ argocd_redis_secret() {
   ok "argocd-redis angelegt (Zufallswert, nur im Cluster)"
 }
 
+# Rollout in Stufen: Alles auf einmal (Images, Datenbanken, Speicher) bringt einen
+# Pi mit 8 GB an die Grenze, im VM-Test Last über 30 und kaum RAM frei. Erst die
+# Plattform aus kubaras ApplicationSet, dann die eigenen Apps in drei Gruppen.
+# Kyverno steht vorn: Seine Regeln prüfen Pods nur beim Anlegen.
+PLATFORM_APPS="traefik cert-manager external-secrets kube-prometheus-stack kyverno kyverno-policies"
+STAGE_APPS=(
+  "ntfy pocket-id vaultwarden argocd-oidc ai-access automation monitoring-alerts"
+  "homepage homeassistant lern-pwa fitness-pwa luna-pwa ausrichtung beszel"
+  "affine plane"   # Datenbanken; Apps, die hier nicht stehen, kommen auch in diese Stufe
+)
+STAGE_WAIT_MIN=${STAGE_WAIT_MIN:-15}
+
+# Wartet, bis die genannten Argo-Apps Healthy sind, höchstens STAGE_WAIT_MIN Minuten.
+# Bleibt eine hängen, geht es trotzdem weiter: rebuild-run.sh meldet am Ende, was
+# nicht grün ist. OutOfSync zählt hier nicht, es geht nur um die Last.
+wait_healthy() {  # $@=App-Namen ohne Präfix
+  local deadline missing
+  deadline=$(( $(date +%s) + STAGE_WAIT_MIN * 60 ))
+  while :; do
+    missing=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null | jq -r '
+      [.items[] | select(.status.health.status == "Healthy")
+       | .metadata.name | sub("^luna-sovereign-mesh-"; "")] as $ok
+      | $ARGS.positional - $ok | join(", ")' --args "$@") || missing="Argo CD nicht erreichbar"
+    if [ -z "$missing" ]; then ok "bereit: $*"; return 0; fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      warn "nach $STAGE_WAIT_MIN min nicht bereit: $missing (weiter mit der nächsten Stufe)"
+      return 0
+    fi
+    sleep 15
+  done
+}
+
+apply_app() {  # $1=Name ohne Präfix
+  on_revision < "$REPO/clusters/dev/apps/$1-application.yaml" | kubectl apply -f - >/dev/null
+}
+
+rollout_apps() {
+  local f a i last placed=" "
+  log "Plattform (kubara)"
+  appsets_on_revision
+  # shellcheck disable=SC2086  # Liste wird gewollt in Wörter zerlegt
+  wait_healthy $PLATFORM_APPS
+  for i in "${!STAGE_APPS[@]}"; do placed+="${STAGE_APPS[$i]} "; done
+  last=$(( ${#STAGE_APPS[@]} - 1 ))
+  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
+    a=$(basename "$f" -application.yaml)
+    [[ $placed == *" $a "* ]] || STAGE_APPS[last]+=" $a"
+  done
+  for i in "${!STAGE_APPS[@]}"; do
+    log "Applications, Stufe $((i + 1)) von ${#STAGE_APPS[@]}"
+    local applied=()
+    for a in ${STAGE_APPS[$i]}; do
+      if [ -f "$REPO/clusters/dev/apps/$a-application.yaml" ]; then apply_app "$a"; ok "$a"; applied+=("$a")
+      else warn "$a: keine Application in clusters/dev/apps"; fi
+    done
+    [ ${#applied[@]} -eq 0 ] || wait_healthy "${applied[@]}"
+  done
+}
+
 setup_cluster() {
   log "Cluster: Secrets aus SOPS"
   kubectl wait --for=condition=Ready node --all --timeout=300s >/dev/null
@@ -459,16 +518,11 @@ setup_cluster() {
   kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
   ok "homer-dashboard-Label"
 
-  log "Applications"
-  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
-    on_revision < "$f" | kubectl apply -f - >/dev/null
-    ok "$(basename "$f" -application.yaml)"
-  done
-  appsets_on_revision
+  rollout_apps
 
   log "Tailscale Serve"
   bash "$REPO/scripts/apply-tailscale-serve.sh" >/dev/null
-  ok "Ports 10000–10011"
+  ok "Ports aus scripts/apply-tailscale-serve.sh"
 
   log "Konto für den KI-Assistenten"
   bash "$HOST/claude-account.sh" | sed 's/^/    /'

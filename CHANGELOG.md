@@ -62,6 +62,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **The bootstrap rolls the apps out in stages:** first the platform from kubara's ApplicationSet (Traefik,
+  cert-manager, external-secrets, kube-prometheus-stack, Kyverno and its policies), then the own apps in three
+  groups, AFFiNE and Plane last. Each stage waits until its apps are healthy, at most 15 minutes, then goes on
+  anyway. Everything at once took the 8 GB VM to a load above 30 with almost no free memory. Kyverno now comes
+  before the own apps, because its rules check pods only when they are created.
 - **The bootstrap runs kubara again after an aborted run:** it skipped kubara as soon as `argocd-server` existed,
   so a run that broke off halfway never installed the CRDs, and Traefik waited for `ServiceMonitor` forever.
   Now it skips only when Argo CD runs and both CRD sets are there. Found in the VM test.
