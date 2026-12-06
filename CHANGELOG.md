@@ -62,6 +62,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **Rollout stages wait for progress and for a calm node.** A stage no longer waits a fixed 15 minutes: it waits
+  as long as its apps still turn healthy, and goes on after 5 minutes without progress (`STAGE_STALL_MIN`) or
+  30 minutes at most (`STAGE_MAX_MIN`). Before each stage the bootstrap waits until the node has room again: load
+  below twice the cores and memory pressure (PSI) below 5 %, at most 15 minutes (`CALM_MAX_MIN`). In the VM test
+  the AFFiNE and Plane stage started while the node was already overloaded.
 - **zram starts with zstd right away.** `systemd-zram-generator` sets up zram as soon as it is installed, with its
   own defaults (`lzo-rle`); the bootstrap's configuration came 40 seconds later and only applied after a reboot.
   The bootstrap now writes the configuration before installing the package, and restarts zram once if it still
