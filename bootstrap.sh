@@ -361,14 +361,19 @@ write_kubara_env() {
   ok ".env für kubara erzeugt (nur root, in .gitignore)"
 }
 
+# Auf einem frischen Cluster fehlen die CRDs, die das Argo-CD-Chart schon braucht:
+# ClusterExternalSecret/ClusterSecretStore (image-pull-secret) und ServiceMonitor
+# (Metriken des Controllers, Traefik und weitere Charts). kubara installiert sie nur
+# auf Wunsch; danach verwaltet Argo CD external-secrets und kube-prometheus-stack
+# selbst. Gibt die nötigen kubara-Flags aus, eins pro Zeile, leer = alles da.
+kubara_crd_flags() {
+  kubectl get crd clusterexternalsecrets.external-secrets.io >/dev/null 2>&1 || echo --with-es-crds
+  kubectl get crd servicemonitors.monitoring.coreos.com >/dev/null 2>&1 || echo --with-prometheus-crds
+}
+
 run_kubara() {
   local out rc=0 crds=()
-  # Auf einem frischen Cluster fehlen die CRDs, die das Argo-CD-Chart schon braucht:
-  # ClusterExternalSecret/ClusterSecretStore (image-pull-secret) und ServiceMonitor
-  # (Metriken des Controllers). kubara installiert sie nur auf Wunsch; danach
-  # verwaltet Argo CD external-secrets und kube-prometheus-stack selbst.
-  kubectl get crd clusterexternalsecrets.external-secrets.io >/dev/null 2>&1 || crds+=(--with-es-crds)
-  kubectl get crd servicemonitors.monitoring.coreos.com >/dev/null 2>&1 || crds+=(--with-prometheus-crds)
+  mapfile -t crds < <(kubara_crd_flags)
   if [ ${#crds[@]} -gt 0 ]; then ok "frischer Cluster: kubara ${crds[*]}"; fi
   out=$(mktemp)   # 0600; enthält kurz die kubara-Ausgabe mit Passwort
   # kubara liest KUBECONFIG nicht, nur ~/.kube/config oder --kubeconfig. root hat
@@ -440,7 +445,10 @@ setup_cluster() {
 
   log "Argo CD (kubara)"
   write_kubara_env
-  if kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 && [ "${FORCE_KUBARA:-0}" != 1 ]; then
+  # Ein abgebrochener Lauf hinterlässt argocd-server ohne die CRDs; dann läuft kubara
+  # noch einmal, sonst finden Traefik & Co. ihre ServiceMonitor-CRD nie
+  if kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 && [ -z "$(kubara_crd_flags)" ] \
+     && [ "${FORCE_KUBARA:-0}" != 1 ]; then
     ok "Argo CD läuft schon (neu ausrollen: FORCE_KUBARA=1 ./bootstrap.sh cluster)"
   else
     run_kubara
