@@ -113,7 +113,7 @@ The file is new, so it is created encrypted from stdin, with the one line `clien
 
 ### Tailscale OAuth client for the app sidecars (`tailscale-pwa-oauth`)
 
-The sidecars of the four apps and Pocket ID's node `id` log in with it.
+The sidecars of the four apps and Pocket ID's node `id` log in with it. Same console path as for the Pi: Trust credentials → + Credential → OAuth.
 
 | Setting | Value |
 |---|---|
@@ -121,7 +121,7 @@ The sidecars of the four apps and Pocket ID's node `id` log in with it.
 | Scope | Auth Keys, write |
 | Tags | `tag:pwa-sidecar` (already in `tagOwners` from v1) |
 
-Its secret goes into `client-secret` of `external-secrets-tailscale-pwa-oauth.yaml`.
+Its secret goes into `client-secret` of `external-secrets-tailscale-pwa-oauth.yaml`, with `sops set` as under "Entering a value". Run that line only once: `unset VALUE` at its end means a second run would write an empty value.
 
 ### SSH key for switching off the AI server (`homeassistant-kiserver-ssh`)
 
