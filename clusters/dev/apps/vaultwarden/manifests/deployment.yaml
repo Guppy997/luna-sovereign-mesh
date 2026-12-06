@@ -34,22 +34,17 @@ spec:
               value: "https://raspberrypi-1.tailddc8f7.ts.net:10006"
             - name: SIGNUPS_ALLOWED
               value: "false"
-            # Ein Konto, nichts wird geteilt (docs/v2-plan.md, W6): keine
-            # Einladungen, keine Organisationen, kein Send, kein Notfallzugriff
             - name: INVITATIONS_ALLOWED
-              value: "false"
-            - name: ORG_CREATION_USERS
-              value: "none"
-            - name: SENDS_ALLOWED
-              value: "false"
-            - name: EMERGENCY_ACCESS_ALLOWED
-              value: "false"
+              value: "true"
             - name: WEBSOCKET_ENABLED
               value: "true"
             - name: PUSH_ENABLED
               value: "false"
-            # Kein ADMIN_TOKEN: ohne Token ist /admin abgeschaltet.
-            # Für einen seltenen Eingriff siehe docs/security.md (Vaultwarden).
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-admin-token
+                  key: ADMIN_TOKEN
           ports:
             - name: http
               containerPort: 8080

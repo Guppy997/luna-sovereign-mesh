@@ -4,7 +4,7 @@
 # Hintergrund: unattended-upgrades kann nur per Mail berichten und warf deshalb
 # täglich "No /usr/bin/mail or /usr/sbin/sendmail" in den Log — es gibt auf dem
 # Pi bewusst keinen MTA. Statt einen MTA nachzurüsten meldet dieses Skript über
-# denselben ntfy-Topic wie die übrigen Alerts (NTFY_URL in config/site.env).
+# denselben ntfy-Topic wie die übrigen Alerts (s. check-ts-key-expiry.sh).
 #
 # Aufruf per ExecStopPost aus apt-daily-upgrade.service, läuft also direkt
 # nachdem der tägliche Upgrade-Lauf fertig ist — kein Rätselraten über die
@@ -13,8 +13,7 @@ set -euo pipefail
 
 # Intern über die gepinnte ClusterIP: tailscale serve nimmt ab 1.104 nur noch
 # Verbindungen über tailscale0 an, vom Host selbst kommt man dort nicht hin.
-# shellcheck source=../../config/site.env
-. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
+NTFY_URL="http://10.43.235.81/luna-alerts"
 UU_LOG="/var/log/unattended-upgrades/unattended-upgrades.log"
 
 notify() {  # $1=title $2=tags $3=priority $4=body

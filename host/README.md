@@ -1,6 +1,6 @@
 # Host files
 
-Everything that lives on the Pi itself rather than in the cluster: packages, DNS, firewall, cron jobs, backup and the update automation. Every app runs in the cluster (ADR 0004); there is no Docker on the host. Argo CD does not deploy these files. `../bootstrap.sh host` installs all of them (idempotent), so the host can be rebuilt from this repository. The full disaster-recovery walkthrough is in [`docs/disaster-recovery.md`](../docs/disaster-recovery.md).
+Everything that lives on the Pi itself rather than in the cluster: packages, DNS, firewall, cron jobs, backup and the Docker Compose apps. Argo CD does not deploy these files. `../bootstrap.sh host` installs all of them (idempotent), so the host can be rebuilt from this repository. The full disaster-recovery walkthrough is in [`docs/disaster-recovery.md`](../docs/disaster-recovery.md).
 
 None of these files contain secrets or personal data:
 - `backup.sh` only holds the two age **public** keys it encrypts to.
@@ -11,12 +11,11 @@ None of these files contain secrets or personal data:
 | `backup.sh` | `~/backup.sh` (symlink) | Nightly backup to the USB stick, everything age-encrypted |
 | `pi-backup.cron` | `/etc/cron.d/pi-backup` | Runs `backup.sh` as root at 03:00 |
 | `fstab.backup` | appended to `/etc/fstab` | Mounts the backup stick (exFAT, by UUID) at `/mnt/backup` |
-| `claude-account.sh` | run as root by `bootstrap.sh` after the cluster is up | Account `claude` for the AI assistant: no password, no sudo, SSH only with the YubiKey keys and `restrict`, kubeconfig with the read-only role `claude-readonly` (no logs, no Secrets, no `exec`). Checks those limits with `kubectl auth can-i` and fails if the role allows more |
-| `pam/setup-u2f.sh` | run once as root, last step of `bootstrap.sh` | sudo only with a YubiKey plugged into the Pi, console login with password and YubiKey, removes every `NOPASSWD` entry. Does nothing while `keys/pam/u2f_keys` is missing |
+| `claude-sudo` | `/usr/local/sbin/claude-sudo` (root, 0755) | Opens a time-limited sudo window without a password for the AI assistant (`sudo claude-sudo 60`, `sudo claude-sudo off`). Currently not effective as a limit, because a permanent `NOPASSWD` entry still exists; see [docs/security.md](../docs/security.md#host-access-and-the-ai-assistant) |
 | `ssh/10-hardening.conf` | `/etc/ssh/sshd_config.d/` | SSH with keys only, no root login (checked with `sshd -t` before reload) |
 | `k3s/config.yaml` | `/etc/rancher/k3s/config.yaml` | k3s without its bundled Traefik (Traefik comes from Argo CD) |
-| `ufw.sh` | run once | Firewall: from the LAN (`SITE_LAN` in `config/site.env`) only SSH and DNS, everything else only via the tailnet. Pods with `hostNetwork` fall under the same default deny; check with `scripts/check-lan-exposure.py` from the laptop |
-| `updates.sh` | run as root, again after changes to units, timers or the crontab | Installs the update automation: Renovate symlinks, crontab, apt config, and the units and timers below |
+| `ufw.sh` | run once | Firewall: from the LAN only SSH and DNS, everything else only via the tailnet |
+| `updates.sh` | run once, again after changes to units, timers or the crontab | Installs the update automation: Renovate symlinks, crontab, apt config, and the units and timers below |
 | `sysctl/*.conf` | `/etc/sysctl.d/` | Kernel tuning; IP forwarding for the Tailscale exit node |
 | `journald/00-size-limit.conf` | `/etc/systemd/journald.conf.d/` | Caps the journal at 500 MB |
 | `unbound/pi-hole.conf` | `/etc/unbound/unbound.conf.d/` | Recursive resolver on 127.0.0.1:5335, Pi-hole's only upstream |
@@ -24,23 +23,26 @@ None of these files contain secrets or personal data:
 | `scripts/dns-watchdog.sh` + `cron/dns-watchdog` | `/usr/local/bin/`, `/etc/cron.d/` | Restarts Unbound or Pi-hole if they stop answering (every 2 min) |
 | `scripts/apt-upgrade-notify.sh` + `systemd/apt-daily-upgrade.service.d/10-ntfy.conf` | `~/apt-upgrade-notify.sh` (symlink), drop-in | Reports unattended-upgrades results to ntfy |
 | `systemd/beszel-agent.service` | `/etc/systemd/system/` | Beszel monitoring agent (`KEY` is the hub's public key) |
-| `systemd/apt-daily-upgrade.timer.d/10-nachts.conf` | drop-in | unattended-upgrades runs at 02:15 instead of in the morning |
-| `scripts/repo-sync.sh` + `systemd/repo-sync.{service,timer}` | `/etc/systemd/system/`, script runs from this clone | 04:15: fast-forwards this clone to `origin/main` (only on a clean `main`, no credentials, ntfy if skipped), so host scripts and units are current. The apps themselves are rolled out by Argo CD |
-| `scripts/reboot-if-required.sh` + `systemd/reboot-if-required.{service,timer}` | same | Sunday 04:30: reboots only if an update requires it, after repo-sync and apt are done |
-| `scripts/boot-report.sh` + `systemd/boot-report.service` | same | ntfy report after every boot, planned or not: Argo CD apps, pods, Home Assistant, Tailscale |
-| `scripts/weekly-report.sh` + `systemd/weekly-report.{service,timer}` | same | Sunday 18:00: stale PRs, majors waiting for approval, repo-sync, backups, key expiry |
+| `renovate/*.sh` | `~/renovate/` (symlinks) | Nightly Renovate run (01:30, every own repo with a `renovate.json`, pinned image that Renovate updates itself), Tailscale key-expiry warning |
+| `apt/51unattended-docker` + `systemd/apt-daily-upgrade.timer.d/10-nachts.conf` | `/etc/apt/apt.conf.d/`, drop-in | unattended-upgrades also updates Docker, and runs at 02:15 instead of in the morning |
+| `scripts/pi-autodeploy.sh` + `systemd/pi-autodeploy.{service,timer}` | `/etc/systemd/system/`, script runs from this clone | 04:15: deploys the host apps after merges to `main` (green CI only, backup first, rollback if not healthy), fast-forwards this clone and `~/luna-pwa`, applies Home Assistant version bumps |
+| `scripts/reboot-if-required.sh` + `systemd/reboot-if-required.{service,timer}` | same | Sunday 04:30: reboots only if an update requires it, after pi-autodeploy and apt are done |
+| `scripts/boot-report.sh` + `systemd/boot-report.service` | same | ntfy report after every boot, planned or not |
+| `scripts/weekly-report.sh` + `systemd/weekly-report.{service,timer}` | same | Sunday 18:00: stale PRs, majors waiting for approval, deploys, Renovate, backups, key expiry |
 | `scripts/heartbeat.sh` + `systemd/pi-heartbeat.{service,timer}` | same, ping URL in `~/.config/pi-maintenance/heartbeat-url` | Hourly ping to an external watchdog that sends an e-mail when the Pi goes silent |
-| `scripts/rebuild-run.sh` | started by `../scripts/rebuild.sh` as the service `luna-bootstrap` | The rebuild on the Pi: `bootstrap.sh`, waits until all Argo CD apps are green, ntfy; with `--restore` also `restore.sh latest` and a second notification |
-| `scripts/argo-upgrade.sh` | run by hand as root | Applies a merged argo-cd chart update (`kubara bootstrap`, output filtered) |
+| `scripts/argo-upgrade.sh` | run by hand | Applies a merged argo-cd chart update (`kubara bootstrap`, output filtered) |
+| `cron/crontab-aaron` | user crontab of `aaron` | Host-app backups, Renovate, key-expiry check |
+| `apps.txt` | `~/<app>` (git clone) | Lern-PWA, Fitness-PWA, Ausrichtung: each has its own repo and `docker-compose.yml` |
+| `apps/homeassistant/docker-compose.yml` | `~/homeassistant/` (copy, kept in sync by pi-autodeploy) | Home Assistant (host network), version pinned so Renovate can propose updates |
 | `kubara.env` | merged into `../.env` | The non-secret half of kubara's `.env`; the secret half comes from `clusters/dev/secrets/kubara-env-secret.yaml` |
 
 ## Tailscale listens on UDP 41642, not 41641
 
-`/etc/default/tailscaled` sets `PORT="41642"`. On the default port 41641 the Pi never got a direct connection to `open-claw` (Oracle) and all traffic went through the Frankfurt DERP relay. Packet captures on both ends showed that Oracle received the Pi's packets and answered, but the Fritzbox never delivered the replies. Other devices on the LAN also use 41641. A plain UDP hole-punch test on another port worked in both directions, so the Fritzbox can do NAT traversal in general and the problem was limited to that one port. After the change, `tailscale ping open-claw` goes direct (about 10 ms).
+`/etc/default/tailscaled` sets `PORT="41642"`. On the default port 41641 the Pi never got a direct connection to `open-claw` (Oracle) and all traffic went through the Frankfurt DERP relay. Packet captures on both ends showed that Oracle received the Pi's packets and answered, but the Fritzbox never delivered the replies. Other devices on the LAN also use 41641. A plain UDP hole-punch test on another port worked in both directions, so the Fritzbox can do NAT traversal in general and the problem was limited to that one port. After the change, `tailscale ping open-claw` goes direct (`via 130.61.77.195:41641`, ~10 ms).
 
 ```bash
-sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled   # as root
-systemctl restart tailscaled
+sudo sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
+sudo systemctl restart tailscaled
 ```
 
 `../bootstrap.sh host` sets this as well.
@@ -51,4 +53,4 @@ systemctl restart tailscaled
 age -d -i <age-private-key> /mnt/backup/<YYYY-MM-DD>/lern-pwa.tar.age | tar -x -C /tmp/restore
 ```
 
-`<age-private-key>` is either the offline recovery key or, on an intact Pi, the Pi's key (`/root/.config/sops/age/keys.txt`, root only). Every archive is encrypted to both. For a full restore, use `../restore.sh`.
+`<age-private-key>` is either the offline recovery key or, on an intact Pi, the SOPS key (`~/.config/sops/age/keys.txt`). Every archive is encrypted to both. For a full restore, use `../restore.sh`.

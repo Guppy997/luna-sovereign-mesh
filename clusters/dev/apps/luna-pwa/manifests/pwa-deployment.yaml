@@ -22,8 +22,6 @@ spec:
         app.kubernetes.io/name: luna-pwa
         app.kubernetes.io/part-of: luna-pwa
     spec:
-      imagePullSecrets:
-        - name: image-pull-secret
       securityContext:
         runAsNonRoot: true
         runAsUser: 101       # 'nginx'-User im nginx:alpine-Image
@@ -33,9 +31,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: pwa
-          # nginx, statische SPA + /api-Proxy zum Adapter; gebaut von GitHub Actions
-          # im Repo luna-pwa (images.yml), privat in ghcr
-          image: ghcr.io/guppy997/luna-pwa:v0.1.43@sha256:7830a30c0cf40581ca1a22db7172e0c1e92123246852d9424c7d3103043c1d69
+          # Lokal gebautes ARM64-Image (nginx, statische SPA + /api-Proxy zum Adapter)
+          image: luna-pwa:v0.1.43
+          imagePullPolicy: Never
           ports:
             - name: http
               containerPort: 8080
@@ -77,15 +75,11 @@ spec:
         - name: ts-luna
           image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
           env:
-            # Gemeinsamer OAuth-Client aller PWA-Knoten (tag:pwa-sidecar), läuft
-            # nicht ab; siehe externalsecret.yaml
-            - name: TS_OAUTH_SECRET
+            - name: TS_AUTHKEY
               valueFrom:
                 secretKeyRef:
-                  name: tailscale-oauth
-                  key: client-secret
-            - name: TS_AUTHKEY
-              value: "$(TS_OAUTH_SECRET)?ephemeral=false&preauthorized=true"
+                  name: luna-pwa-ts-authkey
+                  key: authkey
             - name: TS_HOSTNAME
               value: luna-pwa
             - name: TS_STATE_DIR

@@ -1,9 +1,0 @@
-# Die Labels sorgen dafür, dass kubara das Pull-Secret image-pull-secret
-# hierher verteilt (argo-cd/values.yaml, dockerPullSecrets).
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: homeassistant
-  labels:
-    project-name: "luna-sovereign-mesh"
-    stage: "dev"
