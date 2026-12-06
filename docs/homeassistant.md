@@ -20,21 +20,22 @@ The switch "KI-Server" sends Wake-on-LAN to switch it on. To switch it off, Home
 
 ### Set up the AI server (once, operator)
 
-Create the key on the laptop and enter the private part in SOPS (Phase 3 of the [v2 plan](v2-plan.md)):
+Create the key on the laptop in a private temporary folder and write the private part straight into SOPS (Phase 3 of the [v2 plan](v2-plan.md); `sops set` as in [secrets.md](secrets.md#entering-a-value), a touch on the YubiKey):
 
 ```bash
-ssh-keygen -t ed25519 -N '' -C homeassistant-poweroff -f /tmp/ha-poweroff
-age-plugin-fido2-hmac -m > /tmp/fido2-identity.txt
-SOPS_AGE_KEY_FILE=/tmp/fido2-identity.txt sops edit clusters/dev/secrets/external-secrets-homeassistant-kiserver-ssh.yaml
-# replace the placeholder under id_ed25519 with the content of /tmp/ha-poweroff (keep the "|" block form)
+D=$(mktemp -d) && ssh-keygen -q -t ed25519 -N '' -C homeassistant-poweroff -f "$D/ha-poweroff"
+jq -Rs . < "$D/ha-poweroff" | PATH=$HOME/.local/bin:$PATH \
+  SOPS_AGE_KEY="$(PATH=$HOME/.local/bin:$PATH age-plugin-fido2-hmac -m)" \
+  sops set --value-stdin clusters/dev/secrets/external-secrets-homeassistant-kiserver-ssh.yaml '["stringData"]["id_ed25519"]'
+scp "$D/ha-poweroff.pub" KI-Server:/tmp/ha-poweroff.pub
 ```
 
-Copy the public part to the AI server (`scp /tmp/ha-poweroff.pub KI-Server:/tmp/`), then on the AI server, as an administrator:
+Then on the AI server, as an administrator. Run `sudo -v` first, so no password prompt swallows a pasted line:
 
 ```bash
-sudo useradd --create-home --shell /bin/sh ha-poweroff
+id ha-poweroff >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/sh ha-poweroff
 sudo usermod -p '*' ha-poweroff   # no password login at all; SSH key only
-echo 'ha-poweroff ALL=(root) NOPASSWD: /usr/sbin/poweroff' | sudo tee /etc/sudoers.d/ha-poweroff
+echo 'ha-poweroff ALL=(root) NOPASSWD: /usr/sbin/poweroff' | sudo tee /etc/sudoers.d/ha-poweroff >/dev/null
 sudo chmod 0440 /etc/sudoers.d/ha-poweroff && sudo visudo -c
 sudo install -d -o ha-poweroff -g ha-poweroff -m 0700 /home/ha-poweroff/.ssh
 # one line: the forced command ignores whatever the client asks to run
@@ -42,8 +43,16 @@ echo "command=\"sudo /usr/sbin/poweroff\",restrict $(cat /tmp/ha-poweroff.pub)" 
   | sudo tee /home/ha-poweroff/.ssh/authorized_keys >/dev/null
 sudo chown ha-poweroff:ha-poweroff /home/ha-poweroff/.ssh/authorized_keys
 sudo chmod 0600 /home/ha-poweroff/.ssh/authorized_keys
+rm /tmp/ha-poweroff.pub
 ```
 
-Then remove the old key of Home Assistant v1 from the operator account on the AI server (the line ending in the comment of the old `kiserver.pub`), and delete `/tmp/ha-poweroff*` on the laptop and the AI server.
+Test from the laptop: this switches the AI server off, which is the point.
+
+```bash
+ssh -i "$D/ha-poweroff" -o IdentitiesOnly=yes -l ha-poweroff KI-Server
+rm -P "$D"/ha-poweroff* && rmdir "$D"   # the private key now lives only in SOPS
+```
+
+**Phase 5.5, not before:** the v1 Pi still switches the AI server off with the old setup. Once Home Assistant v2 runs, remove the old key of Home Assistant v1 from the operator account on the AI server (the line ending in the comment of the old `kiserver.pub`) and the old rule `/etc/sudoers.d/homeassistant-poweroff`, which let the operator account run `poweroff` without a password.
 
 If the AI server is reinstalled, its host key changes: update `kiserver-known-hosts` (compare `ssh-keyscan -t ed25519 <ip>` with the key shown on the AI server's console).

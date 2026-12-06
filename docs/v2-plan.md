@@ -141,7 +141,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 - [x] 3.1 Vaultwarden on the **old** Pi, done before Phase 1: organisations replaced by folders and deleted, emergency access removed, KDF Argon2id (64 MiB, 6 iterations, 4 threads), FIDO2 on both YubiKeys with the recovery code on paper, new master password (six-word passphrase) with the account encryption key rotated
 - [x] 3.2 The assistant creates every SOPS file with placeholders and a list: which field, what for ([secrets.md](secrets.md)). The nine files still on the v1 keys are new, with `ERSETZEN` in every field and the four v2 recipients. `kubara-env-secret.yaml` no longer has `ARGOCD_GIT_PAT_OR_PASSWORD`; `external-secrets-openclaw-dashboard-token.yaml` is gone, nothing read it since #26. Revoking the old GitHub token is the operator's, in 3.3
 - [ ] 3.3 The operator generates every value in Vaultwarden and enters it with `sops edit` in their own terminal
-- [ ] 3.4 New tokens: registry read token (`docker-config`, `read:packages` only), Tailscale OAuth clients (`tailscale-pwa-oauth`, scope `auth_keys`, tag `tag:pwa-sidecar`; `host/secrets/tailscale-oauth.yaml`, tag `tag:pi`), SSH key for switching off the AI server (`homeassistant-kiserver-ssh`); the assistant names the exact settings ([secrets.md](secrets.md#new-tokens-phase-34)). The old credentials stay valid until 6.1, because the v1 Pi still uses them
+- [x] 3.4 New tokens: registry read token (`docker-config`, `read:packages` only), Tailscale OAuth clients (`tailscale-pwa-oauth`, scope `auth_keys`, tag `tag:pwa-sidecar`; `host/secrets/tailscale-oauth.yaml`, tag `tag:pi`), SSH key for switching off the AI server (`homeassistant-kiserver-ssh`); the assistant names the exact settings ([secrets.md](secrets.md#new-tokens-phase-34)). The old credentials stay valid until 6.1, because the v1 Pi still uses them. Done 6 December 2026 (#91, #92, #93 and the AI server key); the Tailscale policy has the rules for `tag:pi`
 
 ## Phase 4: Rebuild test in a VM on the laptop
 
@@ -177,6 +177,8 @@ The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1
 - **Encrypting non-secret site values:** Argo CD reads manifests straight from Git, the values are in the history anyway, and they are useless without access to the tailnet.
 
 ## Limits that stay
+
+- **YubiKey 2 opens the SOPS files with a touch alone.** The repository is public, so losing that key means replacing every secret ([keys/README.md](../keys/README.md#if-something-is-lost)). Whether the daily key should also need its PIN for SOPS is an open decision, to be made after Phase 3.
 
 - **Tailscale/WireGuard** uses Curve25519 for its key exchange and offers no post-quantum option yet.
 - **Signatures** (SSH keys, YubiKey, passkeys, GitHub) are not post-quantum. A recorded signature cannot be reused later, so this matters only once a quantum computer exists; then the keys are replaced.
