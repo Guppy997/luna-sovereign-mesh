@@ -63,7 +63,7 @@ The database passwords must be the same in both fields of their file: `database-
 | `homepage-beszel-homepage-credentials.yaml` | `username`, `password` | Homepage's Beszel widget | a Beszel user for the widget, created in Beszel |
 | `external-secrets-grafana-oidc.yaml`, `external-secrets-argocd-oidc.yaml` | client secret | login through Pocket ID | the OIDC clients in Pocket ID (Phase 5.4, [security.md](security.md#pocket-id)) |
 
-Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet.
+Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet. The OpenClaw values also wait for the switch: changing the token on the OpenClaw VM earlier would cut off the running v1 Pi, so the VM test runs without the Luna Dashboard.
 
 ### Registry login (`pull-secret`, `DOCKERCONFIG_BASE64`)
 

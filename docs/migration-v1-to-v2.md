@@ -27,7 +27,8 @@ The checklist for Phase 5 of the [v2.0 plan](v2-plan.md): the running v1 Pi is r
 7. **Check what the VM could not (5.3):** the stick is mounted and tonight's backup reports success over ntfy; DNS from the LAN answers through Pi-hole; [`scripts/check-lan-exposure.py`](../scripts/check-lan-exposure.py) finds only the expected ports.
 8. **Pocket ID (5.4):** account and passkeys on both YubiKeys, group `luna-admins`, the OIDC clients and their secrets ([security.md, Pocket ID](security.md#pocket-id)). Then fill in the Grafana and Argo CD client secrets with `sops edit`.
 9. **Tailscale policy:** the Pi and the sidecars are new nodes with new tailnet addresses. Update the `hosts` entries and the addresses in `tests` of the policy, and drop the old `raspberrypi-1` target from the wall panel rule ([wallpanel.md](wallpanel.md#tailscale-policy)).
-10. **Home Assistant (5.5):** set it up fresh; the AI server gets the new key and loses the old one ([homeassistant.md](homeassistant.md)). Create its long-lived token and the Beszel widget user, and enter both with `sops edit`.
+10. **OpenClaw:** change the gateway token on the OpenClaw VM, pair the new adapter device, and enter `gateway-token` and `device-ed25519.pem` ([secrets.md, OpenClaw](secrets.md#openclaw-cloud-vm)); then remove the old device from the gateway.
+11. **Home Assistant (5.5):** set it up fresh; the AI server gets the new key and loses the old one ([homeassistant.md](homeassistant.md)). Create its long-lived token and the Beszel widget user, and enter both with `sops edit`.
 
 ## What changes for you and the devices
 
