@@ -62,6 +62,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **kubara gets the kubeconfig explicitly** (`--kubeconfig`) in `bootstrap.sh` and `argo-upgrade.sh`: kubara reads
+  only `~/.kube/config`, not `KUBECONFIG`, and root has none. Found in the VM test (Phase 4); kubara's fatal
+  errors (`FTL`) now show in the output.
 - **Every app in the cluster.** Lern-PWA, Fitness-PWA and Ausrichtung run in `clusters/dev/apps/<app>/` instead
   of Docker Compose: images from the GitHub registry pinned by digest, SQLite on a volume, own Tailscale node per
   app. All sidecars, the Luna PWA's included, log in with one Tailscale OAuth client instead of auth keys that

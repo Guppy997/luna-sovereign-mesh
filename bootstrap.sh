@@ -351,8 +351,10 @@ write_kubara_env() {
 run_kubara() {
   local out rc=0
   out=$(mktemp)   # 0600; enthält kurz die kubara-Ausgabe mit Passwort
-  (cd "$REPO" && kubara bootstrap luna-sovereign-mesh) >"$out" 2>&1 || rc=$?
-  sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
+  # kubara liest KUBECONFIG nicht, nur ~/.kube/config oder --kubeconfig. root hat
+  # keine ~/.kube/config (Cluster-Admin liegt nur unter /etc/rancher/k3s/).
+  (cd "$REPO" && kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh) >"$out" 2>&1 || rc=$?
+  sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR|FTL) ' | sed 's/^/    /' || true
   rm -f "$out"
   [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
 }
