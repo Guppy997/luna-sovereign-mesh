@@ -26,13 +26,13 @@ log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 # ntfy läuft im Cluster; es kann gerade erst starten, deshalb mehrere Versuche.
 # Scheitert es ganz, steht die Nachricht wenigstens im Journal.
-notify() {  # $1=Titel $2=Tags $3=Priorität $4=Text
-  local _
-  for _ in 1 2 3 4 5 6; do
+notify() {  # $1=Titel $2=Tags $3=Priorität $4=Text [$5=Versuche, Standard 6]
+  local i
+  for ((i = 1; i <= ${5:-6}; i++)); do
     printf '%b' "$4" | curl -sf --max-time 15 \
       -H "Title: $1" -H "Tags: $2" -H "Priority: $3" \
       --data-binary @- "$NTFY_URL" >/dev/null && { echo "    ntfy: $1"; return 0; }
-    sleep 20
+    [ "$i" -lt "${5:-6}" ] && sleep 20
   done
   printf '    ntfy nicht erreichbar. Nachricht: %s\n%b\n' "$1" "$4"
 }
@@ -52,7 +52,7 @@ minutes() { echo $(( ($(date +%s) - start) / 60 )); }
 if ! "$REPO/bootstrap.sh"; then
   # ntfy läuft dann womöglich noch gar nicht; der Laptop zeigt den Fehler ohnehin
   notify "Neuaufbau fehlgeschlagen" "x" "high" \
-    "bootstrap.sh ist nach $(minutes) min abgebrochen.\nAusgabe: journalctl -u luna-bootstrap, neu starten: scripts/rebuild.sh <pi>"
+    "bootstrap.sh ist nach $(minutes) min abgebrochen.\nAusgabe: journalctl -u luna-bootstrap, neu starten: scripts/rebuild.sh <pi>" 1
   exit 1
 fi
 

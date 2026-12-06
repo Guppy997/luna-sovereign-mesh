@@ -362,11 +362,18 @@ write_kubara_env() {
 }
 
 run_kubara() {
-  local out rc=0
+  local out rc=0 crds=()
+  # Auf einem frischen Cluster fehlen die CRDs, die das Argo-CD-Chart schon braucht:
+  # ClusterExternalSecret/ClusterSecretStore (image-pull-secret) und ServiceMonitor
+  # (Metriken des Controllers). kubara installiert sie nur auf Wunsch; danach
+  # verwaltet Argo CD external-secrets und kube-prometheus-stack selbst.
+  kubectl get crd clusterexternalsecrets.external-secrets.io >/dev/null 2>&1 || crds+=(--with-es-crds)
+  kubectl get crd servicemonitors.monitoring.coreos.com >/dev/null 2>&1 || crds+=(--with-prometheus-crds)
+  if [ ${#crds[@]} -gt 0 ]; then ok "frischer Cluster: kubara ${crds[*]}"; fi
   out=$(mktemp)   # 0600; enthält kurz die kubara-Ausgabe mit Passwort
   # kubara liest KUBECONFIG nicht, nur ~/.kube/config oder --kubeconfig. root hat
   # keine ~/.kube/config (Cluster-Admin liegt nur unter /etc/rancher/k3s/).
-  (cd "$REPO" && kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh) >"$out" 2>&1 || rc=$?
+  (cd "$REPO" && kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh ${crds[@]+"${crds[@]}"}) >"$out" 2>&1 || rc=$?
   sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR|FTL) ' | sed 's/^/    /' || true
   rm -f "$out"
   [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
