@@ -65,6 +65,64 @@ The line it prints is `pull-secret`. For `DOCKERCONFIG_BASE64`, run the same `pr
 
 `gateway-token` and the device key must match what the OpenClaw gateway on the Oracle Cloud VM knows. Change them there too, in the same step; otherwise Luna Dashboard talks to the gateway with a token or device it no longer accepts. Remove the old device from the gateway once the new one is paired.
 
+## New tokens (Phase 3.4)
+
+Four credentials come from other services. Create them new; the old ones keep working until Phase 6.1 (see "When the old ones go").
+
+### Registry read token (`pull-secret`, `DOCKERCONFIG_BASE64`)
+
+GitHub → Settings → Developer settings → Personal access tokens → **Tokens (classic)** → Generate new token (classic). Fine-grained tokens cannot read packages.
+
+| Setting | Value |
+|---|---|
+| Note | `luna-sovereign-mesh registry pull (v2)` |
+| Expiration | one year; note the date in the vault entry, an expired token shows up as failed image pulls |
+| Scopes | `read:packages` only, nothing else |
+
+Then build both fields with the lines under "Registry login" above.
+
+### Tailscale OAuth client for the Pi (`host/secrets/tailscale-oauth.yaml`)
+
+Steps 1 to 3 in [disaster-recovery.md](disaster-recovery.md#tailscale-oauth-client-for-the-pi-once): the policy entries for `tag:pi` (`tagOwners`, `autoApprovers` for the exit node), then the client:
+
+| Setting | Value |
+|---|---|
+| Description | `luna pi bootstrap` |
+| Scope | Auth Keys, write |
+| Tags | `tag:pi` |
+
+The file does not exist yet; `sops edit host/secrets/tailscale-oauth.yaml` creates it, with the one line `client_secret: tskey-client-…`.
+
+### Tailscale OAuth client for the app sidecars (`tailscale-pwa-oauth`)
+
+The sidecars of the four apps and Pocket ID's node `id` log in with it.
+
+| Setting | Value |
+|---|---|
+| Description | `luna pwa sidecars (v2)` |
+| Scope | Auth Keys, write |
+| Tags | `tag:pwa-sidecar` (already in `tagOwners` from v1) |
+
+Its secret goes into `client-secret` of `external-secrets-tailscale-pwa-oauth.yaml`.
+
+### SSH key for switching off the AI server (`homeassistant-kiserver-ssh`)
+
+The steps are in [homeassistant.md](homeassistant.md#set-up-the-ai-server-once-operator): a new `ed25519` key on the laptop, the private part into `id_ed25519` with `sops edit`, the public part to the user `ha-poweroff` on the AI server. Add the new key now; removing the old key of Home Assistant v1 waits for Phase 5.5, so the running Pi can still switch the AI server off.
+
+## When the old ones go
+
+The v1 Pi keeps running until the switch (Phase 5) and still uses the old credentials. Revoke them only in **Phase 6.1**, once the new Pi runs:
+
+| Old credential | Used by the v1 Pi for | Revoke |
+|---|---|---|
+| GitHub token with repository access (`ARGOCD_GIT_PAT_OR_PASSWORD`) | Argo CD reading the repository | 6.1 |
+| old registry token | image pulls | 6.1 |
+| old Tailscale OAuth client and auth keys | the app sidecars, the Pi's login | 6.1 |
+| old OpenClaw gateway token and device | Luna Dashboard | when the OpenClaw VM gets the new ones |
+| old SSH key on the AI server | Home Assistant v1 switching it off | 5.5 |
+
+Revoking earlier would break the running Pi: Argo CD would stop syncing, and pods that restart could not pull their images.
+
 ## After the restore
 
 `restore.sh` brings back data from the old Pi. Some of it carries old credentials with it:
@@ -76,5 +134,5 @@ The line it prints is `pull-secret`. For `DOCKERCONFIG_BASE64`, run the same `pr
 
 ## Removed
 
-- `ARGOCD_GIT_PAT_OR_PASSWORD` in `kubara-env-secret.yaml`: Argo CD reads the public repository without a token, and kubara gets the placeholder `none` from `host/kubara.env`. **Revoke the old token** on GitHub (Settings → Developer settings → Personal access tokens): it is in the Git history.
-- `external-secrets-openclaw-dashboard-token.yaml`: nothing has read it since the token left the Homepage link (#26). Change the token on the OpenClaw VM as well, because the old value is in the Git history.
+- `ARGOCD_GIT_PAT_OR_PASSWORD` in `kubara-env-secret.yaml`: Argo CD reads the public repository without a token, and kubara gets the placeholder `none` from `host/kubara.env`. The old token is in the Git history: **revoke it in Phase 6.1** (GitHub → Settings → Developer settings → Personal access tokens), not before, because the v1 Pi still uses it.
+- `external-secrets-openclaw-dashboard-token.yaml`: nothing has read it since the token left the Homepage link (#26). Change that token on the OpenClaw VM as well, because the old value is in the Git history.
