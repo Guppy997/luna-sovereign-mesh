@@ -42,6 +42,8 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **`docs/secrets.md`:** every secret with its purpose and how to make a new value, the exact settings for the new
   registry token, both Tailscale OAuth clients and the AI server's SSH key, and when each old credential may be
   revoked (Phase 6.1, after the switch; not while the v1 Pi runs).
+- **New registry read token** in `docker-config` and `kubara-env-secret.yaml` (Phase 3.4). `docs/secrets.md`
+  shows how to enter a value with `sops set` and the YubiKey, without an editor or the clipboard.
 - **`docs/migration-v1-to-v2.md`:** the order of the switch, what changes for the devices, the way back.
 - **`scripts/check-lan-exposure.py`** checks from the laptop that only SSH and DNS answer from the LAN.
 
