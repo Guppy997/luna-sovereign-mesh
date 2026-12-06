@@ -127,7 +127,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ### W7: GitHub and backups
 
 - [x] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories. kubara 0.9 insists on a Git password, so it gets the placeholder `none` and `bootstrap.sh` (and `argo-upgrade.sh`) remove the credentials from the repository secret afterwards. No `gh` and no `~/.git-credentials` on the Pi; the weekly report asks the public search API anonymously and so sees only the public repositories
-- [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
+- [x] Backups on the stick, encrypted and kept for 14 days. A second copy elsewhere is not part of v2.0 (see "Not in v2.0")
 - [x] Pocket ID in backup and restore: `backup.sh` saves `pocket-id-data` like a PWA (consistent SQLite snapshot plus uploads), `restore.sh` has the part `pocket-id`. The backup opens only together with the `ENCRYPTION_KEY` from SOPS
 
 ### W8: Documentation
@@ -171,6 +171,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ## Not in v2.0
 
 - **Tailnet Lock:** every new node would have to be signed by an existing one, which conflicts with the rebuild goal. It protects mainly against a compromised Tailscale coordination server; to be considered later.
+- **A second backup copy elsewhere:** the backups stay on the USB stick next to the Pi. A copy on a drive at the laptop, checked against checksums, was built and dropped (#87): plugging in a drive every week is more effort than the setup is worth for now. Fire, theft or a power surge at the Pi would take the stick too; the repository, the keys and the vault's offline copy on the devices survive, the app data would not.
 - **Encrypting non-secret site values:** Argo CD reads manifests straight from Git, the values are in the history anyway, and they are useless without access to the tailnet.
 
 ## Limits that stay
