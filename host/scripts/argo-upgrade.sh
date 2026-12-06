@@ -44,7 +44,7 @@ export MASKFILE
 
 kubara_run() {  # Argumente an kubara bootstrap; gibt kubaras Exit-Code zurück
   local rc=0
-  kubara bootstrap luna-sovereign-mesh "$@" >"$OUT" 2>&1 || rc=$?
+  kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh "$@" >"$OUT" 2>&1 || rc=$?   # liest KUBECONFIG nicht
   return "$rc"
 }
 
@@ -107,7 +107,7 @@ read -r answer
 
 log "kubara bootstrap"
 rc=0; kubara_run || rc=$?
-mask <"$OUT" | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
+mask <"$OUT" | grep -E ' (INF|WRN|ERR|FTL) ' | sed 's/^/    /' || true
 : >"$OUT"
 [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
 
