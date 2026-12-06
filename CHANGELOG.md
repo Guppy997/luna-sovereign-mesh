@@ -62,6 +62,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **Grafana gets 384 Mi instead of 256 Mi** (request 200 Mi). On v1 it runs at about 230 Mi; its first start on a
+  fresh cluster (creating the database, moving the dashboards into unified storage and indexing them) needs more.
+  In the VM rebuild it sat at the limit, kept re-reading its binary and ran into timeouts, which drove the load
+  above 20 and left Kyverno without endpoints.
 - **MinIO for Plane from Chainguard:** MinIO no longer publishes free images (`minio/minio` and `minio/mc` are gone
   from Docker Hub, quay.io needs a login); v1 only ran from the node's image cache, so the VM rebuild could not
   pull it. MinIO and the `minio-init` job now use `cgr.dev/chainguard/minio` and `minio-client`, pinned by digest
