@@ -63,5 +63,7 @@ unset K
 ## If something is lost
 
 - **One YubiKey:** use the other one. Then remove the lost one: delete its recipient, run `sops updatekeys` on every file, and re-encrypt `pi-identity.yubikeys.age` to the remaining key and a new one.
+  - **YubiKey 1** needs its PIN and locks itself after a few wrong tries; removing it is enough.
+  - **YubiKey 2** needs only a touch. The repository is public, so whoever has the key can decrypt every SOPS file and `pi-identity.yubikeys.age`, including the versions in the Git history, which `sops updatekeys` does not change. After losing YubiKey 2, also **generate a new Pi key and replace every secret**, as for a stolen Pi. Vaultwarden (master password), SSH to the Pi (tailnet access) and sudo (presence at the Pi) still need more than the key.
 - **Both YubiKeys:** the paper key opens `pi-identity.recovery.age` and every SOPS file.
 - **The Pi with its SSD (stolen):** generate a new Pi key, replace `recipients/pi.txt` and both identity files, run `sops updatekeys` on every file, and replace every secret.
