@@ -152,6 +152,8 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ## Phase 5: Switch
 
+The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1-to-v2.md).
+
 - [ ] 5.1 Final backup and final re-encryption into `v2-migration`
 - [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
 - [ ] 5.3 Check what the VM could not: backup stick, network

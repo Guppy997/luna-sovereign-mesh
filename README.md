@@ -198,6 +198,7 @@ luna-sovereign-mesh/
 │   ├── adr/                         # Architecture decision records
 │   ├── disaster-recovery.md         # From an empty disk to everything running
 │   ├── vm-test.md                   # Rehearse the rebuild in a VM on the laptop
+│   ├── migration-v1-to-v2.md        # Switching the running Pi from v1 to v2.0
 │   ├── security.md                  # Security design, disaster recovery, backups
 │   ├── secrets.md                   # Every secret: what it is for, how to make a new one
 │   ├── operations.md                # Non-obvious operational behaviour
