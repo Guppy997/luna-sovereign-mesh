@@ -5,10 +5,26 @@ Every secret the cluster and the bootstrap read, with what it is for and how to 
 The rules are those of [ADR 0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md):
 
 - A value is **generated in Vaultwarden first** and stored there; the SOPS file is the copy the cluster reads.
-- **You enter it yourself** in your own terminal with `sops edit <file>` (a touch on a YubiKey), then open a pull request. The AI assistant prepares files with the placeholder `ERSETZEN` and never sees a value.
+- **You enter it yourself** in your own terminal with `sops set` or `sops edit` (a touch on a YubiKey, see "Entering a value"), then open a pull request. The AI assistant prepares files with the placeholder `ERSETZEN` and never sees a value.
 - Every value is **new**. The old ones are still in the Git history, encrypted without post-quantum protection, so re-encrypting them would not help.
 
 The files are in `clusters/dev/secrets/`; each starts with the placeholder `ERSETZEN` until you fill it in.
+
+## Entering a value
+
+sops needs to know that the YubiKey holds the key. `age-plugin-fido2-hmac -m` prints an identity that only says "ask the YubiKey"; it is not secret ([keys/README.md](../keys/README.md)). With it, `sops set` writes one field without an editor, and the value never appears on the screen or in the clipboard:
+
+```bash
+read -rs VALUE   # paste the value, nothing is shown; check with: echo ${#VALUE}
+printf '%s' "$VALUE" | jq -Rs . | PATH=$HOME/.local/bin:$PATH \
+  SOPS_AGE_KEY="$(PATH=$HOME/.local/bin:$PATH age-plugin-fido2-hmac -m)" \
+  sops set --value-stdin clusters/dev/secrets/<file>.yaml '["stringData"]["<field>"]'
+unset VALUE
+```
+
+Touch the YubiKey when it blinks. No output means it worked. `jq -Rs .` turns the value into the JSON string that `sops set` expects, so quotes and braces in it need no escaping. For whole files such as an SSH key, `sops edit` with the same `SOPS_AGE_KEY` works too.
+
+Do not copy commands from a chat or a web page while a value sits in the clipboard: copying the command replaces the value.
 
 ## Passwords and keys
 
@@ -51,15 +67,15 @@ Some of these exist only once the new Pi runs: the Home Assistant token, the Bes
 
 ### Registry login (`pull-secret`, `DOCKERCONFIG_BASE64`)
 
-`pull-secret` is a whole Docker config JSON, not the bare token. In your own terminal, with the new token from GitHub:
+`pull-secret` is a whole Docker config JSON, not the bare token, and `DOCKERCONFIG_BASE64` is that JSON once more in base64. In your own terminal, with the new token from Vaultwarden:
 
 ```bash
-read -rs TOKEN    # paste the token, nothing is shown
-printf '{"auths":{"ghcr.io":{"auth":"%s"}}}\n' "$(printf '%s:%s' <github-user> "$TOKEN" | base64)"
-unset TOKEN
+read -rs TOKEN    # paste the token, nothing is shown; echo ${#TOKEN} shows 40
+VALUE=$(printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$(printf '%s:%s' <github-user> "$TOKEN" | base64)")
+echo "${VALUE:0:29}"   # {"auths":{"ghcr.io":{"auth":"
 ```
 
-The line it prints is `pull-secret`. For `DOCKERCONFIG_BASE64`, run the same `printf` piped through `base64` once more. Copy both straight into `sops edit`.
+Then set both fields as under "Entering a value": `printf '%s' "$VALUE" | jq -Rs . | … sops set --value-stdin clusters/dev/secrets/external-secrets-docker-config.yaml '["stringData"]["pull-secret"]'`, and for kubara `printf '%s' "$VALUE" | base64 | tr -d '\n' | jq -Rs . | … sops set --value-stdin clusters/dev/secrets/kubara-env-secret.yaml '["stringData"]["DOCKERCONFIG_BASE64"]'`. Finish with `unset TOKEN VALUE`.
 
 ### OpenClaw (cloud VM)
 
