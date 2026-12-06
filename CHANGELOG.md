@@ -62,6 +62,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **The bootstrap runs kubara again after an aborted run:** it skipped kubara as soon as `argocd-server` existed,
+  so a run that broke off halfway never installed the CRDs, and Traefik waited for `ServiceMonitor` forever.
+  Now it skips only when Argo CD runs and both CRD sets are there. Found in the VM test.
+- **The Argo CD project allows the Homepage chart repository:** the project listed no repositories, so only the
+  project's own repo secret counted and the Homepage app was refused on a new install.
 - **The bootstrap creates Argo CD's `argocd-redis` secret** when it is missing: the chart's `redis-secret-init`
   job is a Helm hook, which kubara skips, so on a fresh cluster no Argo CD pod started. Random value made on the
   Pi, as the job would. Found in the VM test.

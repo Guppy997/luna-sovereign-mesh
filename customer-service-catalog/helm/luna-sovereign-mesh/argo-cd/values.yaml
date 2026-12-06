@@ -16,6 +16,11 @@ bootstrapValues:
       name: "luna-sovereign-mesh-dev"
       namespace: argocd
       description: "luna-sovereign-mesh-dev project"
+      # Ohne Liste erlaubt Argo CD nur das Repo aus dem Repo-Secret (projektgebunden).
+      # Homepage holt ihr Chart direkt aus dem Helm-Repo (clusters/dev/apps/homepage)
+      sourceRepos:
+        - "https://github.com/Guppy997/luna-sovereign-mesh.git"
+        - "https://jameswynn.github.io/helm-charts"
       orphanedResources:
         warn: false
         ignore:
