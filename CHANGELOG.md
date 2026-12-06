@@ -110,6 +110,8 @@ history and in the [incident postmortems](docs/incidents/).
 - `docs/secrets.md`: every secret with its purpose and how to make a new value. The nine SOPS files still on the
   v1 keys are placeholders now, encrypted to the four v2 recipients; `kubara-env-secret.yaml` has no Git token
   and the unused `openclaw-dashboard-token` is removed.
+- `docs/secrets.md`: exact settings for the new registry token, both Tailscale OAuth clients and the AI server's
+  SSH key, and when each old credential may be revoked (Phase 6.1, after the switch; not while the v1 Pi runs).
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD
