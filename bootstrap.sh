@@ -470,22 +470,63 @@ STAGE_APPS=(
   "homepage homeassistant lern-pwa fitness-pwa luna-pwa ausrichtung beszel"
   "affine plane"   # Datenbanken; Apps, die hier nicht stehen, kommen auch in diese Stufe
 )
-STAGE_WAIT_MIN=${STAGE_WAIT_MIN:-15}
+# Eine Stufe wartet, solange ihre Apps noch grün werden. Ändert sich STAGE_STALL_MIN
+# Minuten lang nichts (z. B. luna-pwa mit Platzhaltern), gilt sie als stehen geblieben;
+# STAGE_MAX_MIN ist die Notbremse. Vor jeder neuen Stufe wartet CALM_MAX_MIN Minuten
+# auf einen ruhigen Knoten, damit die nächste Stufe nicht in eine Überlast startet.
+STAGE_STALL_MIN=${STAGE_STALL_MIN:-5}
+STAGE_MAX_MIN=${STAGE_MAX_MIN:-30}
+CALM_MAX_MIN=${CALM_MAX_MIN:-15}
 
-# Wartet, bis die genannten Argo-Apps Healthy sind, höchstens STAGE_WAIT_MIN Minuten.
-# Bleibt eine hängen, geht es trotzdem weiter: rebuild-run.sh meldet am Ende, was
-# nicht grün ist. OutOfSync zählt hier nicht, es geht nur um die Last.
+# Wartet, bis die genannten Argo-Apps Healthy sind (siehe oben). Bleibt eine hängen,
+# geht es trotzdem weiter: rebuild-run.sh meldet am Ende, was nicht grün ist.
+# OutOfSync zählt hier nicht, es geht nur um die Last.
 wait_healthy() {  # $@=App-Namen ohne Präfix
-  local deadline missing
-  deadline=$(( $(date +%s) + STAGE_WAIT_MIN * 60 ))
+  local start now changed missing prev=""
+  start=$(date +%s); changed=$start
   while :; do
-    missing=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null | jq -r '
-      [.items[] | select(.status.health.status == "Healthy")
-       | .metadata.name | sub("^luna-sovereign-mesh-"; "")] as $ok
-      | $ARGS.positional - $ok | join(", ")' --args "$@") || missing="Argo CD nicht erreichbar"
-    if [ -z "$missing" ]; then ok "bereit: $*"; return 0; fi
+    if missing=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null | jq -er '
+        [.items[] | select(.status.health.status == "Healthy")
+         | .metadata.name | sub("^luna-sovereign-mesh-"; "")] as $ok
+        | $ARGS.positional - $ok | join(", ")' --args "$@"); then
+      if [ -z "$missing" ]; then ok "bereit: $*"; return 0; fi
+    else
+      missing="Argo CD nicht erreichbar"
+    fi
+    now=$(date +%s)
+    # Fortschritt: Die Liste der fehlenden Apps hat sich geändert. Ein kurz nicht
+    # erreichbares Argo CD zählt nicht als Fortschritt.
+    if [ "$missing" != "Argo CD nicht erreichbar" ] && [ "$missing" != "$prev" ]; then
+      prev=$missing; changed=$now
+    fi
+    if [ $((now - changed)) -ge $((STAGE_STALL_MIN * 60)) ]; then
+      warn "seit $STAGE_STALL_MIN min kein Fortschritt, nicht bereit: $missing (weiter)"
+      return 0
+    fi
+    if [ $((now - start)) -ge $((STAGE_MAX_MIN * 60)) ]; then
+      warn "nach $STAGE_MAX_MIN min nicht bereit: $missing (weiter)"
+      return 0
+    fi
+    sleep 15
+  done
+}
+
+# Wartet, bis der Knoten Luft hat: Last (1 min) unter 2 × Kerne und Speicherdruck
+# (PSI "full", avg60) unter 5 %. Ohne PSI im Kernel zählt nur die Last.
+wait_calm() {
+  local deadline cores load psi
+  cores=$(nproc)
+  deadline=$(( $(date +%s) + CALM_MAX_MIN * 60 ))
+  while :; do
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    psi=$(awk '/^full/ { sub("avg60=", "", $3); print $3 }' /proc/pressure/memory 2>/dev/null)
+    psi=${psi:-0}
+    if awk -v l="$load" -v p="$psi" -v c="$cores" 'BEGIN { exit !(l < 2 * c && p < 5) }'; then
+      ok "Knoten ruhig (Last $load, Speicherdruck $psi %)"
+      return 0
+    fi
     if [ "$(date +%s)" -ge "$deadline" ]; then
-      warn "nach $STAGE_WAIT_MIN min nicht bereit: $missing (weiter mit der nächsten Stufe)"
+      warn "nach $CALM_MAX_MIN min nicht ruhig (Last $load, Speicherdruck $psi %), weiter"
       return 0
     fi
     sleep 15
@@ -510,6 +551,7 @@ rollout_apps() {
   done
   for i in "${!STAGE_APPS[@]}"; do
     log "Applications, Stufe $((i + 1)) von ${#STAGE_APPS[@]}"
+    wait_calm
     local applied=()
     for a in ${STAGE_APPS[$i]}; do
       if [ -f "$REPO/clusters/dev/apps/$a-application.yaml" ]; then apply_app "$a"; ok "$a"; applied+=("$a")
