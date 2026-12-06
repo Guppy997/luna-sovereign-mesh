@@ -238,11 +238,16 @@ kube-prometheus-stack:
     # und Kyverno würde ihn ablehnen.
     testFramework:
       enabled: false
+    # 384Mi statt 256Mi: Im Betrieb braucht Grafana 13 auf v1 ~230Mi (Heap ~150Mi
+    # plus Dateicache für das große Binary). Der erste Start (Datenbank anlegen,
+    # Dashboards in den Unified Storage übernehmen und indexieren) braucht mehr.
+    # Mit 256Mi stand Grafana im VM-Neuaufbau dauerhaft am Limit, las sein Binary
+    # immer wieder neu und lief in Timeouts (Load über 20, Kyverno ohne Endpunkte).
     resources:
       requests:
-        memory: 100Mi
+        memory: 200Mi
       limits:
-        memory: 256Mi
+        memory: 384Mi
     # Kein eigener env.GOMEMLIMIT mehr (war 192MiB, gesetzt 2026-07-14 gegen
     # RSS-Wachstum auf ~300Mi): Der grafana-Subchart setzt GOMEMLIMIT inzwischen
     # SELBST automatisch aus resources.limits.memory (templates/_pod.tpl, kein
