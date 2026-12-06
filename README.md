@@ -10,7 +10,9 @@ A self-hosted, privacy-first AI infrastructure built on Kubernetes with a strict
 ## Highlights
 
 - **Git is the source of truth.** Argo CD pulls this repo with auto-sync, self-heal and prune, so drift in the cluster is reverted automatically.
-- **No plaintext secrets, enforced.** SOPS + age encrypt everything under `secrets/`; CI rejects unencrypted secret files and key or token patterns anywhere else.
+- **No plaintext secrets, enforced.** SOPS + age encrypt everything under `secrets/`, with post-quantum hybrid keys (ML-KEM-768 + X25519); CI rejects unencrypted secret files and key or token patterns anywhere else.
+- **Hardware keys as the root of trust.** SSH, root, the age keys, the password vault and the web logins all need one of two YubiKeys. Only the operator sets secrets; the AI assistant prepares files with placeholders and never sees a value.
+- **One runtime, one command.** Every app runs in k3s, Docker is gone, and a fresh Pi is rebuilt with one command from the laptop.
 - **Every change is schema-checked before it reaches the cluster.** CI validates the app manifests and renders every catalog chart the way Argo CD does, then checks the output with kubeconform, Renovate's auto-merged updates included.
 - **Nothing is exposed to the internet.** All access to services goes through a Tailscale tailnet; no port forwarding, no Funnel.
 - **Nine postmortems** of real failures, with root causes, numbers and what changed afterwards.
@@ -37,7 +39,7 @@ Luna Sovereign Mesh is a personal infrastructure project with two goals:
 1. **Run a private AI stack** (OpenClaw + custom PWA frontend) without publishing anything to the internet. The frontend and all other services run on a Raspberry Pi 5 at home; the OpenClaw backend runs on a cloud VM that the Pi reaches only through the tailnet.
 2. **Build it the right way:** reproducible, auditable, and secure from day one using the same patterns used in production platform engineering.
 
-The cluster runs on the Pi. The OpenClaw backend runs on a separate Oracle Cloud ARM64 instance, reached from the Pi through the tailnet.
+The cluster runs on the Pi, on Ubuntu 26.04 LTS since v2.0. The OpenClaw backend runs on a separate Oracle Cloud ARM64 instance, reached from the Pi through the tailnet.
 
 ## Architecture
 
@@ -52,7 +54,7 @@ flowchart LR
   argo --> k3s["k3s on the Raspberry Pi 5"]
 ```
 
-Renovate merges patch updates (and minor updates of a few stateless helper images) on its own once CI passes; everything else waits for a manual merge. On the host, a nightly timer deploys the Docker Compose apps after merges, with a rollback if they do not come up healthy (see [operations notes](docs/operations.md#updates-run-on-their-own)). There is no inbound path into the cluster: Argo CD only pulls from GitHub.
+Renovate merges patch updates (and minor updates of a few stateless helper images) on its own once CI passes; everything else waits for a manual merge. There are no app deployments outside Argo CD: Home Assistant and the PWAs run in the cluster too, and on the host a timer only fast-forwards the repository clone that the scripts use. There is no inbound path into the cluster: Argo CD only pulls from GitHub.
 
 ### How a request reaches a service
 
@@ -61,7 +63,9 @@ flowchart LR
   device["Laptop or phone<br/>in the tailnet"] -- "WireGuard" --> serve["tailscale serve<br/>HTTPS per port"]
   serve --> traefik["Traefik<br/>host-based routing"]
   traefik --> apps["Services in k3s"]
-  serve --> host["Host services<br/>Pi-hole · Home Assistant"]
+  serve --> direct["Direct ports<br/>Luna Dashboard · ntfy · Home Assistant<br/>wall panel entry points"]
+  serve --> host["Pi-hole<br/>on the host"]
+  device -- "WireGuard" --> sidecar["Own tailnet node per app<br/>Lern-PWA · Fitness-PWA · Ausrichtung<br/>Luna PWA · Pocket ID"]
 ```
 
 ### Components
@@ -73,30 +77,36 @@ GitHub (encrypted GitOps repo)
    Argo CD (GitOps operator, auto-sync + self-heal)
         │
         ▼
-Kubernetes Cluster (k3s, ARM64)
+Kubernetes Cluster (k3s, ARM64, Ubuntu 26.04 LTS)
 ├── Traefik            Ingress, reachable from the tailnet only
 ├── cert-manager       Certificate management
 ├── external-secrets   Sync decrypted secrets into the cluster
 ├── Kyverno            Policy engine + policy reporter
 ├── Loki               Log aggregation
 ├── kube-prometheus    Metrics, dashboards & alerting
+├── ntfy               Push notifications, fed by Alertmanager
 ├── Homepage           Self-hosted service dashboard (entry point)
+├── Pocket ID          Login for the web services: passkeys on the YubiKeys
 │
 ├── Productivity
 │   ├── Plane            Project management (Jira alternative)
 │   ├── Affine           Knowledge base & docs (Notion alternative)
 │   ├── Beszel           Lightweight server resource dashboard
-│   └── Vaultwarden      Password manager (Bitwarden-compatible)
+│   └── Vaultwarden      Password manager, single source of truth for secrets
+│
+├── Own apps           Lern-PWA, Fitness-PWA, Ausrichtung
+│                      (own tailnet node each, data on volumes)
+├── Home Assistant     Smart home (host network)
 │
 └── AI Stack
     ├── Luna Dashboard   Custom PWA frontend for OpenClaw
     └── OpenClaw         AI assistant backend (Oracle Cloud, via Tailscale)
 
-Host services (outside Kubernetes)
+Host (outside Kubernetes, no Docker)
 ├── Pi-hole + Unbound   Network-wide DNS filtering + recursive resolver
 ├── Tailscale           Zero-trust mesh VPN: the only way in
-└── cron (daily 03:00)   USB backup: DBs, secrets, file uploads
-                         (credentials age-encrypted, 14-day retention)
+└── cron (daily 03:00)  USB backup: DBs, volumes, secrets, file uploads
+                        (age-encrypted, 14-day retention)
 
 Devices in the tailnet
 └── Wall panel        (Galaxy Tab A7 in kiosk mode, tag:wallpanel,
@@ -135,7 +145,13 @@ Since December 2026, two FIDO2 YubiKeys (daily and backup) are the root of trust
 - **Approval windows** keep this usable: one OpenSSH `ControlMaster` connection per window, 15 or 30 minutes, fixed expiry, closed when the laptop wakes. My control station app shows the open windows and opens them with a long press.
 - **The target enforces, not the app.** The SSH server and the encrypted token demand the key; the control station only shows and triggers. Why: [ADR 0001](docs/adr/0001-enforce-hardware-key-at-the-target.md).
 
-Known limits: the key cannot show what it approves, malware running as my own user can use an open window, and `ed25519` signatures are not quantum-safe. Next: Pi secrets with age, sudo through `pam_u2f`, `git push` approved through the control station, then a weekly security check reported through ntfy.
+v2.0 takes this to the Pi itself:
+
+- **Root needs a key.** No sudo over SSH and no passwordless sudo entry; root is reached through SSH with a YubiKey, and sudo at the console only with a key plugged into the Pi (`pam_u2f`).
+- **Post-quantum encryption.** Every SOPS file and every backup archive is encrypted with age to post-quantum hybrid keys. The Pi's own key is stored encrypted in the repository and unlocked with a touch during the rebuild ([ADR 0003](docs/adr/0003-one-command-rebuild.md)).
+- **Only the operator sets secrets.** Values are generated in Vaultwarden and entered with `sops edit`; the AI assistant on the Pi has its own account with a read-only role and no access to Secrets ([ADR 0002](docs/adr/0002-human-only-secrets-with-a-hardware-gated-vault.md), [docs/secrets.md](docs/secrets.md)).
+
+Known limits: the key cannot show what it approves, malware running as my own user can use an open window, and signatures (SSH keys, passkeys) and the WireGuard key exchange are not quantum-safe yet.
 
 Full design rationale (SOPS vs. Vault tradeoffs, zero-trust network enforcement, hardware keys, disaster recovery, backup strategy) → **[docs/security.md](docs/security.md)**
 
@@ -148,12 +164,13 @@ That "no plaintext credentials" claim is enforced, not just stated: [`.github/wo
 | [kubara](https://github.com/kubara-io/kubara) | Cluster scaffolding CLI | Opinionated GitOps-first bootstrap, reduces boilerplate |
 | [Argo CD](https://argo-cd.readthedocs.io) | GitOps operator | Industry standard, declarative, Git as single source of truth |
 | [SOPS](https://github.com/getsops/sops) | Secret encryption | Native Git integration, no external server needed |
-| [Age](https://github.com/FiloSottile/age) | Encryption key provider | Modern, simple, no key server, single private key file |
+| [Age](https://github.com/FiloSottile/age) | Encryption key provider | Modern, no key server; post-quantum hybrid keys, identities on the YubiKeys |
 | [Traefik](https://traefik.io) | Ingress controller | Lightweight, ARM-friendly, host-based routing |
 | [Kyverno](https://kyverno.io) | Policy engine | Kubernetes-native, no sidecar proxies, YAML-based policies |
 | [k3s](https://k3s.io) | Kubernetes distribution | Minimal footprint, built for ARM and edge devices |
 | [Tailscale](https://tailscale.com) | Zero-trust network access | WireGuard mesh, ACLs, MagicDNS, no exposed ports |
 | [Pi-hole](https://pi-hole.net) + [Unbound](https://nlnetlabs.nl/projects/unbound/) | DNS layer | Ad blocking + fully recursive resolution, no third-party DNS |
+| [Pocket ID](https://github.com/pocket-id/pocket-id) | Login (OIDC) for the web services | Passkeys only, small, runs on its own tailnet node so the passkeys survive a rebuild |
 | [Renovate](https://docs.renovatebot.com) | Dependency updates | Charts, images and actions; patch updates auto-merge behind CI |
 | [kubeconform](https://github.com/yannh/kubeconform) | Schema validation in CI | Fast and strict, CRD schemas via the datreeio catalog |
 
@@ -162,8 +179,10 @@ That "no plaintext credentials" claim is enforced, not just stated: [`.github/wo
 ```
 luna-sovereign-mesh/
 ├── .github/workflows/validate.yml   # PR checks: encrypted secrets, YAML, schemas
-├── .sops.yaml                       # Encryption rules: which files, which key
+├── .sops.yaml                       # Encryption rules: which files, which keys
 ├── config.yaml                      # kubara cluster configuration
+├── config/site.env                  # Non-secret site values for the scripts (names, ports, ranges)
+├── keys/                            # Public recipients, the Pi's key (encrypted), SSH and pam_u2f keys
 ├── renovate.json                    # Dependency updates, patch auto-merge
 ├── CHANGELOG.md                     # Notable changes (Keep a Changelog)
 ├── clusters/dev/
@@ -173,18 +192,24 @@ luna-sovereign-mesh/
 ├── managed-service-catalog/helm/    # Wrapper chart per platform service (generated by kubara)
 ├── bootstrap.sh                     # Rebuild host + cluster on a fresh Pi (idempotent)
 ├── restore.sh                       # Put the data back from the USB backup stick
-├── host/                            # Host configuration: packages, DNS, UFW, cron, backup, host apps
+├── host/                            # Host configuration: packages, DNS, UFW, pam_u2f, systemd timers, backup
 ├── docs/
-│   ├── disaster-recovery.md         # From an empty SD card to everything running
+│   ├── v2-plan.md                   # The v2.0 rebuild: phases and decisions
+│   ├── adr/                         # Architecture decision records
+│   ├── disaster-recovery.md         # From an empty disk to everything running
+│   ├── vm-test.md                   # Rehearse the rebuild in a VM on the laptop
 │   ├── security.md                  # Security design, disaster recovery, backups
+│   ├── secrets.md                   # Every secret: what it is for, how to make a new one
 │   ├── operations.md                # Non-obvious operational behaviour
+│   ├── homeassistant.md             # Home Assistant in the cluster, AI server on and off
 │   ├── wallpanel.md                 # Wall panel: threat model, ports, provisioning
 │   └── incidents/                   # Postmortems
 └── scripts/                         # rebuild from the laptop, cloud-init, tailscale serve port map, SOPS helpers
+    ├── laptop/                      # Tools for the operator's laptop (vault from the terminal)
     └── wallpanel/                   # Tablet provisioning (packages, FreeKiosk)
 ```
 
-**Written for this cluster:** the ten applications under `clusters/dev/apps/` (manifests, ingress routes, external secrets, alert rules, the daily health digest), the values in `customer-service-catalog/`, CI, Renovate config, scripts and all documentation.
+**Written for this cluster:** the sixteen applications under `clusters/dev/apps/` (manifests, ingress routes, external secrets, alert rules, the daily health digest), the values in `customer-service-catalog/`, CI, Renovate config, scripts and all documentation.
 
 **Generated by kubara, then adapted:** the wrapper charts in `managed-service-catalog/` and the shape of `config.yaml`. Changes there are chart upgrades and Pi-specific tuning: memory limits, slower reconcile and scrape intervals, components switched off that a single-user cluster does not need.
 
@@ -195,11 +220,11 @@ Deliberate decisions that would look different on a multi-node production platfo
 - **Single node, no high availability.** One Raspberry Pi runs everything. Failure modes are documented in the postmortems rather than engineered away; a second node would cost more than the downtime it prevents.
 - **`clusters/dev` is the production cluster.** `dev` is the stage name from the kubara scaffold, and there is only one cluster. Renaming the path would mean re-creating every Argo CD Application for no functional gain.
 - **Some image tags are mutable.** Plane's backend runs on `stable`, and Renovate skips Plane images because the versioned ones introduced incompatible changes (see `renovate.json`). `redis:8-alpine`, `postgres:18-alpine`, `pgvector/pgvector:pg18`, `node:24-alpine` and `busybox:1.38` are pinned to a major or minor version only. Everything else is pinned to a version or digest.
-- **Two images are built on the Pi.** `luna-pwa` and `luna-adapter` use `imagePullPolicy: Never`. There is no registry, so Renovate cannot track them.
+- **Own app images come from a registry, bumped by hand.** Since v2.0 nothing is built on the Pi: the images of the Luna PWA, the adapter and the own apps are built in CI, pushed to `ghcr.io` and pinned to a version and digest; the private ones are pulled with a read-only token. A new release of an app is a one-line change here, not an automatic update.
 - **The `tailscale serve` port map lives outside GitOps.** It is host state in tailscaled; [`scripts/apply-tailscale-serve.sh`](scripts/apply-tailscale-serve.sh) is the source of truth and restores it.
 - **Traefik routes by header, not by port.** The Traefik `tailscale serve` ports pick the app from `X-Forwarded-Host`, which `tailscale serve` builds from the client's `Host` header. A client that may reach one Traefik port can therefore reach every Traefik app. Personal devices may reach every port anyway; restricted clients such as the wall panel get direct ports to a pinned ClusterIP instead. One Traefik entrypoint per port would close this properly.
 - **Auto-merge plus auto-sync.** Renovate patch updates merge without a human, and Argo CD applies them right away. CI is the only gate in between, which is why it validates schemas and not just syntax.
-- **Backups live on a single medium.** Daily backups go to a USB drive (credentials age-encrypted); an off-site copy is next on the list.
+- **Backups live on a single medium, on purpose.** Daily backups go to a USB stick in the Pi, every archive age-encrypted. A second copy elsewhere was built and dropped: plugging in a drive every week cost more than it saved. Fire, theft or a power surge at the Pi would take the stick too; the repository, the keys and the vault survive, the app data would not.
 
 ## Target Hardware
 
@@ -210,7 +235,7 @@ Deliberate decisions that would look different on a multi-node production platfo
 
 ## Status
 
-In active use since June 2026 on a single node. The core platform (GitOps, zero-trust networking, secrets, monitoring) is done, and the AI stack and productivity apps run daily.
+**v2.0 built, rebuild test pending.** v1 has been in daily use since June 2026 on a single node. v2.0 rebuilds it on Ubuntu 26.04 LTS with new credentials, post-quantum encryption, hardware keys for root and every app in the cluster ([plan](docs/v2-plan.md)). The repository side is done; next come the new secret values, the rebuild test in a VM and then the switch on the Pi. Until then the running Pi stays on v1 (`main`).
 
 **Latest milestones:**
 
@@ -220,33 +245,36 @@ In active use since June 2026 on a single node. The core platform (GitOps, zero-
 - **Backup consolidation:** three overlapping backup paths merged into one script; credentials encrypted with age before they touch the USB medium; **restore verified end-to-end** for the first time, not just assumed.
 - **Housekeeping:** journald capped (was unbounded at 10% of disk), unattended-upgrade reports moved from a non-existent MTA to ntfy, a failing `unbound-resolvconf` unit retired.
 
-**Up next:** off-site copy of the encrypted backup set (currently single-medium), re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)). Further out: sudo through `pam_u2f` with the hardware keys, which also ends the permanent passwordless sudo entry, and the remaining phases of the [hardware key plan](docs/security.md#next-phases).
+**Up next:** the v2.0 rebuild test in a VM ([docs/vm-test.md](docs/vm-test.md)), then the switch and the release; after that a weekly security check through ntfy, re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)).
 
 ## Running Services
 
-All services are reachable exclusively from inside the tailnet, routed by Traefik via host-based rules on the node's MagicDNS name.
+All services are reachable exclusively from inside the tailnet. Most sit behind `tailscale serve` ports on the Pi's MagicDNS name and are routed by Traefik; a few apps run their own tailnet node and hostname.
 
 <details>
-<summary>Port map (13 ports, 16 services)</summary>
+<summary>Port map (11 ports, 5 own hostnames)</summary>
 
-| Service | Port | Notes |
+| Service | Address | Notes |
 |---|---|---|
-| Lern-PWA | `https://…:10000` | Learning tracker, runs on the host (port 8090) |
 | Homepage | `https://…:10001` (root) | Dashboard & entry point for all services |
-| ArgoCD | `…:10001/argocd` | GitOps operator |
+| ArgoCD | `…:10001/argocd` | GitOps operator, login through Pocket ID |
+| Grafana | `…:10001/grafana` | Monitoring dashboards, login through Pocket ID |
+| Prometheus | `…:10001/prometheus` | Metrics & alerting |
 | Pi-hole | `https://…:10002/admin` | DNS + ad blocking, runs on the host |
 | ntfy | `https://…:10003` | Self-hosted push notifications, fed by Alertmanager |
 | Luna Dashboard | `https://…:10004` | AI assistant frontend (OpenClaw PWA) |
 | Plane | `https://…:10005` | Project management (Jira alternative) |
 | Vaultwarden | `https://…:10006` | Password manager (Bitwarden-compatible) |
-| Affine | `https://…:10007` | Knowledge base & docs (Notion alternative) |
-| Beszel | `https://…:10008` | Lightweight server resource monitoring |
-| Grafana | `…:10001/grafana` | Monitoring dashboards |
-| Prometheus | `…:10001/prometheus` | Metrics & alerting |
-| Home Assistant | `https://…:10010` | Smart home, runs on the host (port 8123) |
-| Fitness-PWA | `https://…:10011` | Gym tracker, runs on the host (port 8091) |
+| Affine | `https://…:10007` | Knowledge base & docs (Notion alternative), login through Pocket ID |
+| Beszel | `https://…:10008` | Lightweight server resource monitoring, login through Pocket ID |
+| Home Assistant | `https://…:10010` | Smart home, in the cluster with host networking (port 8123) |
 | Homepage (wall panel) | `https://…:10012` | Homepage only, bypassing Traefik, for the wall tablet (`tag:wallpanel`), see [docs/wallpanel.md](docs/wallpanel.md) |
 | Beszel (direct) | `https://…:10013` | Beszel only, bypassing Traefik; reachable from the wall tablet |
+| Pocket ID | `https://id.<tailnet>.ts.net` | Own tailnet node; the passkeys are bound to this name |
+| Lern-PWA | `https://lern-pwa.<tailnet>.ts.net` | Learning tracker, own tailnet node |
+| Fitness-PWA | `https://fitness-pwa.<tailnet>.ts.net` | Gym tracker, own tailnet node |
+| Ausrichtung | `https://ausrichtung.<tailnet>.ts.net` | Own tailnet node |
+| Luna PWA | `https://luna-pwa.<tailnet>.ts.net` | The Luna Dashboard under its own name, for the installed app |
 
 </details>
 
