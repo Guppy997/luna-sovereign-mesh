@@ -42,6 +42,8 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **`docs/secrets.md`:** every secret with its purpose and how to make a new value, the exact settings for the new
   registry token, both Tailscale OAuth clients and the AI server's SSH key, and when each old credential may be
   revoked (Phase 6.1, after the switch; not while the v1 Pi runs).
+- **New passwords and keys** (Phase 3.3): Argo CD `wizard`, Grafana admin, AFFiNE database and admin, Plane database,
+  `SECRET_KEY` and MinIO, Pocket ID `ENCRYPTION_KEY`; all generated in Vaultwarden and entered by the operator.
 - **New SSH key for switching off the AI server** in `homeassistant-kiserver-ssh` (Phase 3.4); on the AI server
   the user `ha-poweroff` may run only `poweroff`. `docs/homeassistant.md` creates the key in a private temporary
   folder and writes it with `sops set`; the old v1 key and sudo rule go in Phase 5.5. `keys/README.md`: losing the
