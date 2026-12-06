@@ -2,7 +2,7 @@
 [Unit]
 Description=Nach dem Boot per ntfy melden, ob alles wieder läuft
 Wants=network-online.target
-After=network-online.target k3s.service tailscaled.service
+After=network-online.target k3s.service docker.service tailscaled.service
 
 [Service]
 Type=oneshot

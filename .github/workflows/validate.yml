@@ -5,13 +5,11 @@ name: validate
 # synct automatisch, ein fehlerhafter PR ginge also ohne Zwischenstopp in den
 # laufenden Cluster. Diese Checks sind die einzige Stelle, an der noch jemand
 # hinschaut.
-# Seit v2 auch auf PRs gegen den Arbeitsbranch v2, damit jedes Arbeitspaket
-# geprüft ist, bevor es in v2 landet.
 on:
   pull_request:
-    branches: [main, v2]
+    branches: [main]
   push:
-    branches: [main, v2]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           status=0
-          files=$(git ls-files 'clusters/*/secrets/*.yaml' 'clusters/*/secrets/*.yml' 'host/secrets/*.yaml' 'host/secrets/*.yml')
+          files=$(git ls-files 'clusters/*/secrets/*.yaml' 'clusters/*/secrets/*.yml')
           if [ -z "$files" ]; then
             echo "Keine Secret-Dateien gefunden — pruefe den Pfad in .sops.yaml"
             exit 1
@@ -55,8 +53,7 @@ jobs:
       - name: Keine Klartext-Credentials im übrigen Repo
         run: |
           set -euo pipefail
-          # AGE-SECRET-KEY-PQ-1: post-quantum age-Schlüssel (age-keygen -pq) seit v2
-          pattern='AGE-SECRET-KEY-(PQ-)?1|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) |ghp_[a-zA-Z0-9]{36}|tskey-(auth|client)-[a-zA-Z0-9]{20,}|sk-[a-zA-Z0-9]{32,}'
+          pattern='AGE-SECRET-KEY-1|-----BEGIN (RSA|OPENSSH|EC|PRIVATE) |ghp_[a-zA-Z0-9]{36}|tskey-auth-[a-zA-Z0-9]{20,}|sk-[a-zA-Z0-9]{32,}'
           # Diese Datei selbst ist ausgenommen: die Zeile darueber enthaelt die
           # Muster im Klartext, sonst findet die Pruefung sich selbst.
           # Markdown ebenso — Postmortems zitieren Fehlermeldungen mit Tokens.

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Spielt einen gemergten argo-cd-Chart-PR ein. Argo CD verwaltet sich nicht
 # selbst: Änderungen an managed-service-catalog/helm/argo-cd wirken erst nach
-# `kubara bootstrap` (docs/operations.md). Auf dem Pi als root von Hand ausführen:
+# `kubara bootstrap` (docs/operations.md). Auf dem Pi von Hand ausführen:
 #
-#   /home/aaron/luna-sovereign-mesh/host/scripts/argo-upgrade.sh
+#   ~/luna-sovereign-mesh/host/scripts/argo-upgrade.sh
 #
 # Ablauf: Klon auf main nachziehen, .env gegen die SOPS-Datei prüfen (kubara
 # schreibt die Hub-Secrets aus .env neu), Dry-Run, nach Rückfrage der echte
@@ -13,27 +13,16 @@
 # kubara druckt das Argo-CD-Passwort im Klartext. Jede kubara-Ausgabe läuft
 # deshalb durch mask(): Alle Secret-Werte aus der SOPS-Datei werden durch ***
 # ersetzt, dazu alles hinter "password"/"passwort".
-#
-# Argo CD liest das Repo ohne Zugangsdaten: ein Git-Token aus der SOPS-Datei
-# wird nicht verglichen, und nach kubara werden Benutzer und Passwort wieder aus
-# dem Repo-Secret entfernt (wie anonymous_repo_access() in bootstrap.sh).
 set -Eeuo pipefail
 
 REPO=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
 SECRET_FILE="$REPO/clusters/dev/secrets/kubara-env-secret.yaml"
 CHART="$REPO/managed-service-catalog/helm/argo-cd/Chart.yaml"
-OPERATOR=aaron
-export SOPS_AGE_KEY_FILE=/root/.config/sops/age/keys.txt
-export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
+export KUBECONFIG="$HOME/.kube/config"
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31mFEHLER:\033[0m %s\n' "$*" >&2; exit 1; }
-# Der Klon gehört aaron. Git läuft deshalb als aaron: als root würde git den Klon
-# ablehnen (dubious ownership) oder Dateien in .git anlegen, die repo-sync nicht
-# mehr schreiben kann.
-git_op() { runuser -u "$OPERATOR" -- git -C "$REPO" "$@"; }
-
-[ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
 
 # Beide 0600 und beim Beenden gelöscht: MASKFILE hält die Secret-Werte für
 # mask(), OUT kurz die ungefilterte kubara-Ausgabe (wie in bootstrap.sh)
@@ -44,7 +33,7 @@ export MASKFILE
 
 kubara_run() {  # Argumente an kubara bootstrap; gibt kubaras Exit-Code zurück
   local rc=0
-  kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh "$@" >"$OUT" 2>&1 || rc=$?   # liest KUBECONFIG nicht
+  kubara bootstrap luna-sovereign-mesh "$@" >"$OUT" 2>&1 || rc=$?
   return "$rc"
 }
 
@@ -72,11 +61,11 @@ running_version() {
 cd "$REPO"
 
 log "Klon auf main"
-[ "$(git_op rev-parse --abbrev-ref HEAD)" = main ] || die "Klon steht nicht auf main"
-[ -z "$(git_op status --porcelain --untracked-files=no)" ] || die "Uncommittete Änderungen im Klon"
-git_op fetch -q origin main
-git_op merge -q --ff-only origin/main
-echo "    $(git_op log -1 --format='%h %s')"
+[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "Klon steht nicht auf main"
+[ -z "$(git status --porcelain --untracked-files=no)" ] || die "Uncommittete Änderungen im Klon"
+git fetch -q origin main
+git merge -q --ff-only origin/main
+echo "    $(git log -1 --format='%h %s')"
 
 want=$(chart_version)
 have=$(running_version)
@@ -90,7 +79,7 @@ log ".env gegen SOPS prüfen"
 sops -d --extract '["stringData"]' --output-type json "$SECRET_FILE" \
   | jq -r 'to_entries[] | .value' >"$MASKFILE"
 mismatch=$(sops -d --extract '["stringData"]' --output-type json "$SECRET_FILE" \
-  | jq -r 'to_entries[] | select(.key != "ARGOCD_GIT_PAT_OR_PASSWORD") | "\(.key)=\(.value)"' \
+  | jq -r 'to_entries[] | "\(.key)=\(.value)"' \
   | while IFS= read -r line; do grep -Fxq -- "$line" .env || echo "${line%%=*}"; done)
 [ -z "$mismatch" ] || die "In .env fehlen oder weichen ab (nur Schlüssel): $(echo "$mismatch" | tr '\n' ' ')
        Entweder .env an die SOPS-Datei angleichen oder die SOPS-Datei per PR aktualisieren."
@@ -107,16 +96,13 @@ read -r answer
 
 log "kubara bootstrap"
 rc=0; kubara_run || rc=$?
-mask <"$OUT" | grep -E ' (INF|WRN|ERR|FTL) ' | sed 's/^/    /' || true
+mask <"$OUT" | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
 : >"$OUT"
 [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
 
 # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
 kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
 echo "    homer-dashboard=disabled"
-kubectl -n argocd patch secret https-init-repo-access --type=merge \
-  -p '{"data":{"username":null,"password":null,"forceHttpBasicAuth":null}}' >/dev/null
-echo "    Repo-Zugang ohne Zugangsdaten"
 
 log "Warten auf Argo CD"
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=10m

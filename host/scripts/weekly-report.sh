@@ -2,22 +2,17 @@
 # Wochenbericht per ntfy, sonntags 18:00: alles rund um Updates in einer
 # Nachricht. Den Zustand des Clusters meldet schon der tägliche Health-Digest
 # (07:00, clusters/dev/apps/automation), hier steht nur, was dort fehlt:
-#   - offene PRs der öffentlichen eigenen Repos (auch Dependabot bei
-#     Wedding-Kids-PWA) und Majors, die im Dependency Dashboard auf ein Häkchen
-#     warten. Anonym über die Such-API: keine GitHub-Zugangsdaten auf dem Pi,
-#     private Repos sieht der Bericht deshalb nicht (Renovate meldet sich dort
-#     als GitHub-App selbst)
-#   - ob repo-sync den Klon nachgezogen oder übersprungen hat
-#   - ausstehender Neustart, apt-Updates (Renovate läuft als GitHub-App, seine
-#     PRs stehen oben bei den offenen PRs)
+#   - offene PRs aller eigenen Repos (auch Dependabot bei Wedding-Kids-PWA) und
+#     Majors, die im Dependency Dashboard auf ein Häkchen warten
+#   - was pi-autodeploy in der Woche deployt, übersprungen oder zurückgerollt hat
+#   - Renovate, ausstehender Neustart, apt-Updates
 #   - Backup, Platte, RAM, Ablauf des Tailscale-Keys, externer Wächter
 #
 #   --print  nur ausgeben, nicht senden
 set -uo pipefail
 
-# shellcheck source=../../config/site.env
-. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
-USERS=""; for o in $GITHUB_OWNERS; do USERS+=" user:$o"; done
+NTFY_URL="http://10.43.235.81/luna-alerts"
+OWNERS=(--owner Guppy997 --owner bola-cat-industry)
 PRINT=0
 [ "${1:-}" = "--print" ] && PRINT=1
 
@@ -26,38 +21,48 @@ info=()   # nur zur Kenntnis
 now=$(date +%s)
 
 # ── GitHub ───────────────────────────────────────────────────────────────────
-# Ohne Token: 10 Suchanfragen pro Minute, hier sind es zwei pro Woche
-gh_search() {  # $1=Suchanfrage → JSON-Liste der Treffer
-  curl -sfG --max-time 20 -H 'Accept: application/vnd.github+json' \
-    --data-urlencode "q=$1$USERS" --data-urlencode per_page=100 \
-    https://api.github.com/search/issues | jq -e '.items'
-}
-
-if prs=$(gh_search "is:pr is:open archived:false" 2>/dev/null); then
+if prs=$(gh search prs "${OWNERS[@]}" --state open --archived=false --limit 100 \
+           --json repository,number,title,createdAt 2>/dev/null); then
   # PRs, die älter als 3 Tage sind: Renovate-Automerge hätte sie sonst längst erledigt
   stale=$(jq -r --argjson now "$now" '.[]
-    | select(($now - (.created_at | fromdateiso8601)) > 3*86400)
-    | "\(.repository_url | split("/") | last)#\(.number) \(.title[0:70])"' <<<"$prs")
+    | select(($now - (.createdAt | fromdateiso8601)) > 3*86400)
+    | "\(.repository.name)#\(.number) \(.title[0:70])"' <<<"$prs")
   total=$(jq length <<<"$prs")
   [ -n "$stale" ] && todo+=("PRs, die seit über 3 Tagen offen sind:\n$(sed 's/^/• /' <<<"$stale")")
   [ "$total" -gt 0 ] && [ -z "$stale" ] && info+=("$total offene PRs, alle jünger als 3 Tage")
 else
-  todo+=("GitHub nicht erreichbar (Such-API)")
+  todo+=("GitHub nicht erreichbar (gh search)")
 fi
 
-if dash=$(gh_search 'is:issue is:open archived:false in:title "Dependency Dashboard"' 2>/dev/null); then
-  majors=$(jq -r '.[] | ((.body // "") | [scan("- \\[ \\] <!-- approve-branch=")] | length) as $n
-                  | select($n > 0) | "\(.repository_url | split("/") | last): \($n)"' <<<"$dash")
+if dash=$(gh search issues "${OWNERS[@]}" --state open --archived=false --match title \
+            "Dependency Dashboard" --json repository,body 2>/dev/null); then
+  majors=$(jq -r '.[] | (.body | [scan("- \\[ \\] <!-- approve-branch=")] | length) as $n
+                  | select($n > 0) | "\(.repository.name): \($n)"' <<<"$dash")
   [ -n "$majors" ] && info+=("Majors warten auf ein Häkchen im Dependency Dashboard:\n$(sed 's/^/• /' <<<"$majors")")
 fi
 
-# ── Pi: Repo-Abgleich, Pakete ────────────────────────────────────────────────
-syncs=$(journalctl -u repo-sync --since "-7 days" -o cat --no-pager 2>/dev/null \
-  | grep -E '^(SYNC|SKIP)' | sort | uniq -c | sed -E 's/^ *1 //; s/^ *([0-9]+) (.*)/\2 (\1×)/')
-if grep -qE '^SKIP' <<<"$syncs"; then
-  todo+=("repo-sync:\n$(sed 's/^/• /' <<<"$syncs")")
-elif [ -n "$syncs" ]; then
-  info+=("Repo nachgezogen:\n$(sed 's/^/• /' <<<"$syncs")")
+# ── Pi: Deploys, Renovate, Pakete ────────────────────────────────────────────
+deploys=$(journalctl -u pi-autodeploy --since "-7 days" -o cat --no-pager 2>/dev/null \
+  | grep -E '^(LIVE|ROLLBACK|SKIP) ' | sort | uniq -c | sed -E 's/^ *1 //; s/^ *([0-9]+) (.*)/\2 (\1×)/')
+if [ -n "$deploys" ]; then
+  if grep -qE '^(ROLLBACK|SKIP) ' <<<"$deploys"; then
+    todo+=("pi-autodeploy:\n$(sed 's/^/• /' <<<"$deploys")")
+  else
+    info+=("Deployt:\n$(sed 's/^/• /' <<<"$deploys")")
+  fi
+fi
+
+last_log=$(ls -1t "$HOME"/renovate/logs/renovate-*.log 2>/dev/null | head -1)
+if [ -z "$last_log" ] || [ $(( now - $(stat -c %Y "$last_log") )) -gt $(( 2 * 86400 )) ]; then
+  todo+=("Renovate ist seit über 2 Tagen nicht gelaufen")
+else
+  repos=$(grep -c 'Repository finished' "$last_log")
+  errors=$(grep -c ' ERROR: ' "$last_log")
+  if [ "$errors" -gt 0 ]; then
+    todo+=("Renovate: $errors Fehler im letzten Lauf ($last_log)")
+  else
+    info+=("Renovate: letzter Lauf $(date -r "$last_log" '+%a %H:%M'), $repos Repos")
+  fi
 fi
 
 [ -f /var/run/reboot-required ] && info+=("Neustart steht an (So 04:30 automatisch): $(sort -u /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' ')")

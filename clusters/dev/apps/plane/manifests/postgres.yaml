@@ -122,19 +122,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          # Start und Crash-Recovery dauern unter Last (erster Rollout, Pi
-          # ausgelastet) länger als die Liveness-Probe erlaubt: ohne startupProbe
-          # wird Postgres mitten im Hochfahren getötet (Exit 137) und beginnt von
-          # vorn. Bis zu 10 min Zeit, danach greift die Liveness-Probe.
-          startupProbe:
-            exec:
-              command: [pg_isready, -U, plane, -d, plane]
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 60
           livenessProbe:
             exec:
               command: [pg_isready, -U, plane, -d, plane]
+            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 5
