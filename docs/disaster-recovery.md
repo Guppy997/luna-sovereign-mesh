@@ -206,7 +206,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 
 - **Rehearse in a VM:** [vm-test.md](vm-test.md) rebuilds the Pi in a VM on the laptop, from the same cloud-init file and the backup copy.
 - **Not rehearsed end to end.** `bootstrap.sh` and `restore.sh` are checked with `bash -n`, shellcheck and a dry-run against the real stick, but have not yet rebuilt a Pi from scratch. The rehearsal is the VM test in [vm-test.md](vm-test.md) (Phase 4 of the [v2.0 plan](v2-plan.md)); until it has passed, treat this walkthrough as untested.
-- **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
+- **One data copy, by decision.** The stick sits next to the Pi, and there is no second copy elsewhere ([v2 plan](v2-plan.md#not-in-v20)). Fire, theft or a power surge at the Pi would take the app data with it.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.
 - **Not in the backup, start empty:** Loki logs, Prometheus metrics, Beszel history, the ntfy message cache. Dashboards and alert rules are in Git.
 - **Expiry dates:** the registry pull token. The Pi's Tailscale key does not expire once it is logged in with the OAuth client (`tag:pi`); logged in through the link, it does, and the weekly report warns 30 days ahead. An expired pull token shows up as failed image pulls. Argo CD needs no GitHub token any more, so the failure of the [2026-07-05 incident](incidents/2026-07-05-argocd-github-token-expiry.md) cannot recur.
