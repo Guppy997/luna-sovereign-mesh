@@ -62,6 +62,8 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **The bootstrap installs Helm** (v3.22.1, pinned and checked against SHA-256): kubara calls `helm` to install
+  Argo CD, and Ubuntu has no Helm. On v1 it had been installed by hand. Found in the VM test.
 - **kubara gets the kubeconfig explicitly** (`--kubeconfig`) in `bootstrap.sh` and `argo-upgrade.sh`: kubara reads
   only `~/.kube/config`, not `KUBECONFIG`, and root has none. Found in the VM test (Phase 4); kubara's fatal
   errors (`FTL`) now show in the output.

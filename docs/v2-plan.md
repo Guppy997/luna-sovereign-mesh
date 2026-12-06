@@ -174,6 +174,7 @@ The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1
 
 - **Tailnet Lock:** every new node would have to be signed by an existing one, which conflicts with the rebuild goal. It protects mainly against a compromised Tailscale coordination server; to be considered later.
 - **A second backup copy elsewhere:** the backups stay on the USB stick next to the Pi. A copy on a drive at the laptop, checked against checksums, was built and dropped (#87): plugging in a drive every week is more effort than the setup is worth for now. Fire, theft or a power surge at the Pi would take the stick too; the repository, the keys and the vault's offline copy on the devices survive, the app data would not.
+- **kubara update:** the bootstrap stays on kubara 0.9.0 with Helm 3 for v2.0; the current release (0.18) is nine versions ahead, and kubara generated this repository's catalog and has quirks the scripts work around. Updating it, together with Helm 4, is its own step after the release, with its own VM test.
 - **Encrypting non-secret site values:** Argo CD reads manifests straight from Git, the values are in the history anyway, and they are useless without access to the tailnet.
 
 ## Limits that stay
