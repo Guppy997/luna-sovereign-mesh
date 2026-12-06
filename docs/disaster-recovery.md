@@ -59,15 +59,28 @@ The bootstrap logs the Pi in with an OAuth client, so it needs no browser. The P
    },
    ```
 
-   Rules that name the Pi through your user (`autogroup:self`, your login) no longer match it. Check that your devices may reach `tag:pi`, and that `tag:pi` may reach what the Pi itself connects to (the OpenClaw server, the AI server for Wake-on-LAN and shutdown).
-2. Settings → OAuth clients → new client: scope **Auth Keys** (write), tag `tag:pi`. Copy the secret (`tskey-client-…`).
-3. Store it, on the laptop:
+   Rules that name the Pi through your user (`autogroup:self`, your login) no longer match it. The Pi needs its own rules:
+
+   | From | To | Why |
+   |---|---|---|
+   | your devices | `tag:pi:*` | SSH, the serve ports, DNS through Pi-hole |
+   | `tag:pi` | `tag:openclaw-server:18789` | the Luna adapter talks to the OpenClaw gateway |
+   | `tag:pi` | `tag:pwa-sidecar:443` | pods reach Pocket ID and the apps by their tailnet names |
+   | `tag:wallpanel` | `tag:pi:` the wall panel ports | as in [wallpanel.md](wallpanel.md#tailscale-policy) |
+
+   Nothing allows `tag:pi` to reach your devices; add a `tests` entry that denies it, so a later edit cannot open that by accident. The AI server is reached over the LAN and needs no rule.
+2. Settings → **Trust credentials** → **+ Credential** → **OAuth** (older consoles: Settings → OAuth clients). Description `luna pi bootstrap`, scope **Auth Keys: Write** and nothing else, tag `tag:pi`. Copy the secret (`tskey-client-…`) into the vault at once; it is shown only once.
+3. Store it, on the laptop. SOPS encrypts it to the Pi, the paper key and both YubiKeys (`.sops.yaml`); encrypting needs no touch:
 
    ```bash
-   sops edit host/secrets/tailscale-oauth.yaml    # content: client_secret: tskey-client-…
+   read -rs VALUE   # paste the secret, nothing is shown
+   mkdir -p host/secrets && printf 'client_secret: %s\n' "$VALUE" | sops encrypt \
+     --filename-override host/secrets/tailscale-oauth.yaml --input-type yaml --output-type yaml /dev/stdin \
+     > host/secrets/tailscale-oauth.yaml
+   unset VALUE
    ```
 
-   SOPS encrypts it to the Pi, the paper key and both YubiKeys (`.sops.yaml`); no touch is needed for a new file. Commit it through a pull request.
+   Commit it through a pull request.
 
 Without the file the bootstrap falls back to the login link.
 
