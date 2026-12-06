@@ -62,6 +62,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **zram starts with zstd right away.** `systemd-zram-generator` sets up zram as soon as it is installed, with its
+  own defaults (`lzo-rle`); the bootstrap's configuration came 40 seconds later and only applied after a reboot.
+  The bootstrap now writes the configuration before installing the package, and restarts zram once if it still
+  runs with another algorithm while almost nothing is swapped out. On v1, zstd packs swap about 4:1.
 - **Grafana gets 384 Mi instead of 256 Mi** (request 200 Mi). On v1 it runs at about 230 Mi; its first start on a
   fresh cluster (creating the database, moving the dashboards into unified storage and indexing them) needs more.
   In the VM rebuild it sat at the limit, kept re-reading its binary and ran into timeouts, which drove the load
