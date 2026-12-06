@@ -4,13 +4,14 @@
 # unattended-upgrades installiert Kernel-Updates, wirksam werden sie aber erst
 # nach einem Neustart. Dessen eigenes Automatic-Reboot würde an jedem Tag neu
 # starten; hier passiert es nur über den Timer So 04:30 und erst, wenn
-# pi-autodeploy und apt fertig sind. Nach dem Boot meldet boot-report.sh, ob
+# repo-sync und apt fertig sind. Nach dem Boot meldet boot-report.sh, ob
 # alles wieder läuft. Alles ist dabei 3–5 min weg, auch der Exit-Node.
 #
 #   --dry-run  nur prüfen und anzeigen
 set -euo pipefail
 
-NTFY_URL="http://10.43.235.81/luna-alerts"
+# shellcheck source=../../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../../config/site.env"
 MARKER=/var/lib/pi-maintenance/reboot-planned
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
@@ -30,11 +31,11 @@ pkgs=$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' ')
 
 # Nicht mitten in einen Deploy oder ein Paket-Update hinein neu starten
 for _ in $(seq 1 60); do
-  systemctl is-active --quiet pi-autodeploy.service apt-daily-upgrade.service || break
+  systemctl is-active --quiet repo-sync.service apt-daily-upgrade.service || break
   sleep 30
 done
-if systemctl is-active --quiet pi-autodeploy.service apt-daily-upgrade.service; then
-  notify "Neustart verschoben" "warning" "default" "pi-autodeploy oder apt läuft seit 30 min. Nächster Versuch nächsten Sonntag, oder von Hand: sudo reboot"
+if systemctl is-active --quiet repo-sync.service apt-daily-upgrade.service; then
+  notify "Neustart verschoben" "warning" "default" "repo-sync oder apt läuft seit 30 min. Nächster Versuch nächsten Sonntag, oder von Hand: sudo reboot"
   exit 0
 fi
 

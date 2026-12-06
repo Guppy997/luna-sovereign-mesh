@@ -1,0 +1,32 @@
+# Datenbank (SQLite pocket-id.db) und Uploads von Pocket ID. Beim Neuaufbau kommt
+# der Inhalt aus dem Backup (host/backup.sh, restore.sh): Benutzer, Passkeys und
+# OIDC-Clients. Lesbar nur zusammen mit dem ENCRYPTION_KEY aus SOPS.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pocket-id-data
+  namespace: pocket-id
+  labels:
+    app.kubernetes.io/part-of: pocket-id
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Zustand des Tailscale-Knotens: einmal angemeldet, bleibt der Hostname "id".
+# Nicht im Backup; der OAuth-Client meldet den Knoten nach einem Neuaufbau neu an.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pocket-id-ts-state
+  namespace: pocket-id
+  labels:
+    app.kubernetes.io/part-of: pocket-id
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 50Mi

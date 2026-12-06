@@ -7,7 +7,7 @@
   "schedule": ["every weekend"],
   "labels": ["dependencies", "renovate"],
   "assignees": ["Guppy997"],
-  "enabledManagers": ["helmv3", "helm-values", "argocd", "docker-compose", "kubernetes", "github-actions", "custom.regex"],
+  "enabledManagers": ["helmv3", "helm-values", "argocd", "kubernetes", "github-actions", "custom.regex"],
   "helmv3": {
     "managerFilePatterns": [
       "/managed-service-catalog/helm/.+/Chart\\.yaml$/",
@@ -19,9 +19,6 @@
       "/clusters/dev/apps/.+\\.yaml$/"
     ]
   },
-  "docker-compose": {
-    "managerFilePatterns": ["/\\.yml$/", "/\\.yaml$/"]
-  },
   "kubernetes": {
     "managerFilePatterns": [
       "/clusters/dev/apps/.+/manifests/.+\\.yaml$/"
@@ -30,7 +27,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "k3s-Version in bootstrap.sh = Version auf dem Pi. Renovate schlägt neue Releases als PR vor, eingespielt wird von Hand (Befehl im PR), damit der Neuaufbau dieselbe Version installiert wie der laufende Pi",
+      "description": "k3s-Version in bootstrap.sh = Version auf dem Pi. Renovate schlägt neue Releases als PR vor; vor dem Merge die zwei Prüfsummen eintragen (Hinweis im PR), damit der Neuaufbau dieselbe geprüfte Version installiert wie der laufende Pi",
       "managerFilePatterns": ["/^bootstrap\\.sh$/"],
       "matchStrings": ["K3S_VERSION=\"(?<currentValue>v[^\"]+)\""],
       "datasourceTemplate": "github-releases",
@@ -39,10 +36,53 @@
     },
     {
       "customType": "regex",
-      "description": "Renovate selbst: Version und Digest in host/renovate/run-renovate.sh. Gepinnt statt :latest, weil das Image mit dem vollen GitHub-Token läuft",
-      "managerFilePatterns": ["/^host/renovate/run-renovate\\.sh$/"],
-      "matchStrings": ["(?<depName>renovate/renovate):(?<currentValue>[0-9][^@\\s]*)@(?<currentDigest>sha256:[a-f0-9]+)"],
-      "datasourceTemplate": "docker"
+      "description": "Host-Werkzeug in bootstrap.sh: sops",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["SOPS_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "getsops/sops"
+    },
+    {
+      "customType": "regex",
+      "description": "Host-Werkzeug in bootstrap.sh: age (Post-Quantum-Schlüssel ab 1.3)",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["AGE_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "FiloSottile/age"
+    },
+    {
+      "customType": "regex",
+      "description": "Host-Werkzeug in bootstrap.sh: yq",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["YQ_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "mikefarah/yq"
+    },
+    {
+      "customType": "regex",
+      "description": "Host-Werkzeug in bootstrap.sh: kubara (Tag mit v, Variable ohne)",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["KUBARA_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubara-io/kubara",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Host-Werkzeug in bootstrap.sh: beszel-agent (Tag mit v, Variable ohne)",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["BESZEL_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "henrygd/beszel",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Pi-hole-Installationsskript in bootstrap.sh (nur für den Neuaufbau; der laufende Pi aktualisiert sich mit pihole -up)",
+      "managerFilePatterns": ["/^bootstrap\\.sh$/"],
+      "matchStrings": ["PIHOLE_VERSION=\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "pi-hole/pi-hole"
     }
   ],
   "packageRules": [
@@ -50,17 +90,18 @@
       "description": "k3s nie automatisch: Ein Upgrade startet den einzigen Knoten neu",
       "matchPackageNames": ["k3s-io/k3s"],
       "automerge": false,
-      "prBodyNotes": ["**Nach dem Merge auf dem Pi** (LAN-Alias `RaspberryPi`, falls du zu Hause bist):\n\n```bash\ncurl -sfL https://get.k3s.io | sudo INSTALL_K3S_VERSION='{{{newValue}}}' sh -s - server\nk3s --version\n```\n\nDie Pods laufen beim Neustart von k3s weiter. Danach prüfen, ob alle Argo-Apps grün sind."]
+      "prBodyNotes": ["**Vor dem Merge:** in `bootstrap.sh` zwei Prüfsummen setzen. `K3S_INSTALL_SHA256` = SHA-256 von `install.sh` aus dem Tag `{{{newValue}}}` (`curl -fsSL https://raw.githubusercontent.com/k3s-io/k3s/<tag mit %2B statt +>/install.sh | shasum -a 256`), `K3S_SHA256` = Zeile `k3s-arm64` aus `sha256sum-arm64.txt` im Release. Sonst bricht `bootstrap.sh` beim Download ab.\n\n**Nach dem Merge auf dem Pi:** `cd ~/luna-sovereign-mesh && git pull && ./bootstrap.sh`. Das Skript installiert k3s nur neu, wenn die Version abweicht; die Pods laufen beim Neustart von k3s weiter. Danach prüfen, ob alle Argo-Apps grün sind."]
+    },
+    {
+      "description": "Host-Werkzeuge aus bootstrap.sh: nie automatisch. Eingespielt wird nach dem Merge auf dem Pi mit ./bootstrap.sh, das nur geänderte Versionen neu installiert",
+      "matchPackageNames": ["getsops/sops", "FiloSottile/age", "mikefarah/yq", "kubara-io/kubara", "pi-hole/pi-hole"],
+      "automerge": false,
+      "prBodyNotes": ["**Nach dem Merge auf dem Pi:** `cd ~/luna-sovereign-mesh && git pull && ./bootstrap.sh`. **Vor dem Merge:** die passende `*_SHA256` in `bootstrap.sh` auf die Prüfsumme der neuen arm64-Datei setzen (GitHub zeigt sie auf der Release-Seite je Datei an). Sonst bricht `bootstrap.sh` beim Download ab. Das Skript installiert nur Werkzeuge neu, deren Version sich geändert hat."]
     },
     {
       "description": "helm-values nur für Image-Overrides der eigenen Apps (z. B. Homepage). In den Katalogen stehen Beispiel-Images und Overrides deaktivierter Dienste",
       "matchManagers": ["helm-values"],
       "matchFileNames": ["customer-service-catalog/**", "managed-service-catalog/**"],
-      "enabled": false
-    },
-    {
-      "description": "Lokal gebaute Images (nur auf dem Pi, imagePullPolicy: Never) — kein Registry-Lookup möglich",
-      "matchPackageNames": ["luna-pwa", "luna-adapter"],
       "enabled": false
     },
     {
@@ -78,24 +119,15 @@
       "automergeType": "pr"
     },
     {
-      "description": "Renovate selbst (host/renovate/run-renovate.sh): Minor, Patch und Digest automatisch, aber erst 3 Tage nach dem Release, weil das Image mit dem vollen GitHub-Token läuft. strict: Renovate nimmt dann das neueste Release, das alt genug ist",
-      "matchPackageNames": ["renovate/renovate"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
-      "minimumReleaseAge": "3 days",
-      "internalChecksFilter": "strict",
-      "automerge": true,
-      "automergeType": "pr"
-    },
-    {
       "description": "Argo CD verwaltet sich nicht selbst: Ein gemergter Chart-PR wirkt erst nach host/scripts/argo-upgrade.sh auf dem Pi",
       "matchPackageNames": ["argo-cd"],
       "prBodyNotes": ["**Nach dem Merge:** auf dem Pi `~/luna-sovereign-mesh/host/scripts/argo-upgrade.sh` ausführen. Argo CD verwaltet sich nicht selbst, ohne `kubara bootstrap` ändert sich im Cluster nichts."]
     },
     {
-      "description": "Home Assistant läuft per Docker Compose auf dem Host. pi-autodeploy spielt die neue Version nach dem Merge ein; HA-Releases haben Breaking Changes, deshalb nie automatisch",
+      "description": "Home Assistant läuft im Cluster (clusters/dev/apps/homeassistant). Argo CD rollt die neue Version nach dem Merge aus; HA-Releases haben Breaking Changes, deshalb nie automatisch",
       "matchPackageNames": ["ghcr.io/home-assistant/home-assistant"],
       "automerge": false,
-      "prBodyNotes": ["Vor dem Merge die Breaking Changes im [Release-Blog](https://www.home-assistant.io/blog/categories/release-notes/) prüfen. Nach dem Merge zieht pi-autodeploy (04:15) die Version nach und meldet sich per ntfy."]
+      "prBodyNotes": ["Vor dem Merge die Breaking Changes im [Release-Blog](https://www.home-assistant.io/blog/categories/release-notes/) prüfen. Nach dem Merge rollt Argo CD die Version aus (Recreate: Home Assistant ist kurz weg). Image und initContainer nutzen dasselbe Image, beide Zeilen müssen sich ändern."]
     },
     {
       "description": "Group all kube-prometheus-stack updates",
@@ -131,6 +163,11 @@
       "description": "beszel pinned to semver since 2026-07-02 — updates via Renovate PR",
       "matchPackageNames": ["docker.io/henrygd/beszel", "henrygd/beszel"],
       "enabled": true
+    },
+    {
+      "description": "beszel-agent (bootstrap.sh) und Beszel-Hub (Image) gehören zusammen: dieselbe Version, ein PR",
+      "matchPackageNames": ["henrygd/beszel", "docker.io/henrygd/beszel"],
+      "groupName": "beszel"
     }
   ]
 }

@@ -12,22 +12,54 @@
 # Gibt nie Secret-Werte aus. Secrets laufen nur von `sops -d` direkt in kubectl oder
 # in Dateien mit Modus 0600; die kubara-Ausgabe wird gefiltert, weil kubara das
 # Argo-CD-Passwort im Klartext druckt.
+#
+# Läuft als root (ab v2 kann aaron kein sudo mehr aus der Ferne, docs/v2-plan.md W3/W5).
+# Der Klon gehört trotzdem aaron und liegt unter /home/aaron/luna-sovereign-mesh:
+# repo-sync, Wochenbericht und Lebenszeichen laufen als aaron aus diesem Klon.
+# Zugang zum Cluster und den Pi-Schlüssel hat nur root.
+#
+# Keine GitHub-Zugangsdaten auf dem Pi: das Repo ist öffentlich, der Klon,
+# repo-sync und Argo CD lesen es anonym (docs/v2-plan.md, W7).
 set -Eeuo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOST="$REPO/host"
 SECRETS="$REPO/clusters/dev/secrets"
-AGE_KEY="$HOME/.config/sops/age/keys.txt"
+# shellcheck source-path=SCRIPTDIR source=config/site.env
+. "$REPO/config/site.env"   # ARGO_REVISION und die Test-Overrides (docs/vm-test.md)
+OPERATOR=aaron
+OPERATOR_HOME=/home/$OPERATOR
+# Feste Pfade statt $HOME: unter systemd-run (scripts/rebuild.sh) ist $HOME nicht sicher gesetzt
+AGE_KEY=/root/.config/sops/age/keys.txt
 export SOPS_AGE_KEY_FILE="$AGE_KEY"
-export KUBECONFIG="$HOME/.kube/config"
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
-# Versionen = Ist-Stand des Pi am 2026-10-24
+# Versionen fest gepinnt; Renovate schlägt neue Releases als PR vor (renovate.json, custom.regex)
 K3S_VERSION="v1.37.2+k3s1"
+# Zwei Prüfsummen für k3s: das Installationsskript aus dem Git-Tag und das Programm aus dem Release
+K3S_INSTALL_SHA256="ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
+K3S_SHA256="a779ccf1e5e2e33a62f5a29c2f1c0bbf99431e100579d4c10f0aa0742a6aa84b"
+# Pi-hole: nur das Installationsskript ist fest. Es lädt Pi-hole selbst, die Weboberfläche und FTL
+# jeweils in der neuesten Version nach (siehe docs/v2-plan.md, "Limits that stay").
+PIHOLE_VERSION="v6.6"
+PIHOLE_INSTALL_SHA256="4627fc5209064039a3b2ee615119db93b2c9ca8f9d69dea7967b7fdf67df71c8"
 # Tailscale nicht gepinnt: aktuelle stable-Version, danach Auto-Update (setup_tailscale)
-SOPS_VERSION="v3.13.1"
+SOPS_VERSION="v3.13.3"
+SOPS_SHA256="53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77"
+# age aus den Releases statt apt: Ubuntu liefert eine alte Version ohne Post-Quantum-Schlüssel (age-keygen -pq ab 1.3)
+AGE_VERSION="v1.3.1"
+AGE_SHA256="c6878a324421b69e3e20b00ba17c04bc5c6dab0030cfe55bf8f68fa8d9e9093a"
 YQ_VERSION="v4.54.1"
+YQ_SHA256="189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
 KUBARA_VERSION="0.9.0"
+KUBARA_SHA256="2516d53e83bde92cea09c836a85b423fa0982dfc14224dd46a4ede49849b7253"
+# kubara ruft helm auf (helm repo add, helm upgrade). Helm 3: dazu passt kubara 0.9; Helm 4 erst mit dem kubara-Update
+HELM_VERSION="v3.22.1"
+HELM_SHA256="4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d"
 BESZEL_VERSION="0.21.0"
+BESZEL_SHA256="82804205a370a790679e836c3c3d658bc804205517e1c3f676dba9fad064ade5"
+# Jede *_SHA256 gehört zur arm64-Datei ihrer Version. Bei einem Versionswechsel die Prüfsumme mitändern
+# (GitHub zeigt sie auf der Release-Seite je Datei an). Ohne passende Prüfsumme bricht der Download ab.
 
 log()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok()   { printf '    ok: %s\n' "$*"; }
@@ -38,257 +70,437 @@ trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR
 # shellcheck source=/dev/null
 codename() { (. /etc/os-release && echo "$VERSION_CODENAME"); }
 
-install_bin() {  # $1=ziel $2=url
+# Lädt $1 nach $2 und bricht ab, wenn die SHA-256 nicht $3 ist. Nichts wird vor der Prüfung ausgeführt oder entpackt.
+# Direkter Vergleich statt sha256sum -c: manche Varianten werten eine falsch geformte Prüfsumme
+# (Tippfehler, falsche Länge) nur als Warnung und melden trotzdem Erfolg.
+fetch_verified() {  # $1=url $2=datei $3=sha256
+  local actual
+  curl -fsSL -o "$2" "$1"
+  actual=$(sha256sum "$2" | cut -d' ' -f1)
+  if ! [[ "$3" =~ ^[0-9a-f]{64}$ && "$actual" == "$3" ]]; then
+    rm -f "$2"
+    die "Prüfsumme falsch: $1 (erwartet $3, bekommen $actual)"
+  fi
+}
+
+install_bin() {  # $1=ziel $2=url $3=sha256
   local tmp
   tmp=$(mktemp)
-  curl -fsSL -o "$tmp" "$2"
-  sudo install -m 0755 "$tmp" "$1"
+  fetch_verified "$2" "$tmp" "$3"
+  install -m 0755 "$tmp" "$1"
   rm -f "$tmp"
 }
 
 # ── Vorprüfung ───────────────────────────────────────────────────────────────
 preflight() {
   log "Vorprüfung"
-  [ "$(id -un)" = aaron ] || die "Bitte als User aaron ausführen (Cron, Skripte und Symlinks erwarten /home/aaron)"
+  [ "$(id -u)" -eq 0 ] || die "Bitte als root ausführen (ssh root@<pi>, YubiKey berühren)"
   [ "$(uname -m)" = aarch64 ] || die "Gedacht für den Raspberry Pi 5 (arm64), gefunden: $(uname -m)"
-  sudo -v || die "sudo-Rechte nötig"
+  id "$OPERATOR" >/dev/null 2>&1 || die "Konto $OPERATOR fehlt (legt cloud-init an, scripts/make-cloud-init.sh)"
+  # Units, Cron und Symlinks erwarten den Klon genau hier, und er muss aaron gehören,
+  # sonst kann repo-sync ihn nicht nachziehen
+  [ "$REPO" = "$OPERATOR_HOME/luna-sovereign-mesh" ] \
+    || die "Klon liegt unter $REPO, erwartet: $OPERATOR_HOME/luna-sovereign-mesh"
+  [ "$(stat -c %U "$REPO/.git")" = "$OPERATOR" ] || die "Klon gehört nicht $OPERATOR (repo-sync läuft als $OPERATOR)"
   [ -r "$AGE_KEY" ] || die "Age-Key fehlt: $AGE_KEY (docs/disaster-recovery.md, Schritt 3)"
+  chown root:root "$AGE_KEY"
   chmod 600 "$AGE_KEY"
-  ok "Age-Key vorhanden"
+  chmod 700 /root/.config/sops/age
+  ok "Age-Key vorhanden (nur root)"
 }
 
 # ── Pakete und Werkzeuge ─────────────────────────────────────────────────────
 install_packages() {
   log "Pakete"
-  sudo apt-get update -qq
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync age unbound ufw sysstat gh python3-yaml >/dev/null
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml \
+    systemd-zram-generator >/dev/null
   ok "apt-Pakete"
-
-  if ! command -v docker >/dev/null; then
-    sudo install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
-    echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(codename) stable" \
-      | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-      docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
-  fi
-  id -nG | grep -qw docker || sudo usermod -aG docker aaron
-  ok "Docker $(docker --version | awk '{print $3}' | tr -d ,)"
 
   if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$(codename).noarmor.gpg" \
-      | sudo tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
+      | tee /usr/share/keyrings/tailscale-archive-keyring.gpg >/dev/null
     curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/$(codename).tailscale-keyring.list" \
-      | sudo tee /etc/apt/sources.list.d/tailscale.list >/dev/null
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale >/dev/null
+      | tee /etc/apt/sources.list.d/tailscale.list >/dev/null
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tailscale >/dev/null
   fi
   # Ein alter Hold aus der Zeit des 1.102-Pins würde das Auto-Update blockieren
-  sudo apt-mark unhold tailscale >/dev/null 2>&1 || true
+  apt-mark unhold tailscale >/dev/null 2>&1 || true
   ok "Tailscale $(tailscale version | head -1)"
 
   [ "$(sops --version 2>/dev/null | awk 'NR==1{print $2}')" = "${SOPS_VERSION#v}" ] \
-    || install_bin /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.arm64"
+    || install_bin /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/$SOPS_VERSION/sops-$SOPS_VERSION.linux.arm64" "$SOPS_SHA256"
   ok "sops $SOPS_VERSION"
 
+  if [ "$(age --version 2>/dev/null)" != "$AGE_VERSION" ]; then
+    local agetmp
+    agetmp=$(mktemp -d)
+    fetch_verified "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-arm64.tar.gz" \
+      "$agetmp/age.tar.gz" "$AGE_SHA256"
+    tar -xzf "$agetmp/age.tar.gz" -C "$agetmp"
+    install -m 0755 "$agetmp/age/age" "$agetmp/age/age-keygen" /usr/local/bin/
+    rm -rf "$agetmp"
+  fi
+  ok "age $AGE_VERSION"
+
   [ "$(yq --version 2>/dev/null | awk '{print $NF}')" = "$YQ_VERSION" ] \
-    || install_bin /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_arm64"
+    || install_bin /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_arm64" "$YQ_SHA256"
   ok "yq $YQ_VERSION"
 
   if [ "$(dpkg-query -W -f='${Version}' kubara 2>/dev/null)" != "$KUBARA_VERSION" ]; then
     local deb
     deb=$(mktemp --suffix=.deb)
-    curl -fsSL -o "$deb" "https://github.com/kubara-io/kubara/releases/download/v$KUBARA_VERSION/kubara_${KUBARA_VERSION}_linux_arm64.deb"
-    sudo apt-get install -y -qq "$deb" >/dev/null
+    fetch_verified "https://github.com/kubara-io/kubara/releases/download/v$KUBARA_VERSION/kubara_${KUBARA_VERSION}_linux_arm64.deb" \
+      "$deb" "$KUBARA_SHA256"
+    apt-get install -y -qq "$deb" >/dev/null
     rm -f "$deb"
   fi
   ok "kubara $KUBARA_VERSION"
 
+  if [ "$(helm version --template '{{.Version}}' 2>/dev/null)" != "$HELM_VERSION" ]; then
+    local helmtmp
+    helmtmp=$(mktemp -d)
+    fetch_verified "https://get.helm.sh/helm-$HELM_VERSION-linux-arm64.tar.gz" "$helmtmp/helm.tar.gz" "$HELM_SHA256"
+    tar -xzf "$helmtmp/helm.tar.gz" -C "$helmtmp" linux-arm64/helm
+    install -m 0755 "$helmtmp/linux-arm64/helm" /usr/local/bin/helm
+    rm -rf "$helmtmp"
+  fi
+  ok "helm $HELM_VERSION"
+
   if [ "$(/usr/local/bin/beszel-agent -v 2>/dev/null | awk '{print $NF}')" != "$BESZEL_VERSION" ]; then
     local tmp
     tmp=$(mktemp -d)
-    curl -fsSL "https://github.com/henrygd/beszel/releases/download/v$BESZEL_VERSION/beszel-agent_linux_arm64.tar.gz" | tar -xz -C "$tmp"
-    sudo install -m 0755 "$tmp/beszel-agent" /usr/local/bin/beszel-agent
+    fetch_verified "https://github.com/henrygd/beszel/releases/download/v$BESZEL_VERSION/beszel-agent_linux_arm64.tar.gz" \
+      "$tmp/beszel-agent.tar.gz" "$BESZEL_SHA256"
+    tar -xzf "$tmp/beszel-agent.tar.gz" -C "$tmp"
+    install -m 0755 "$tmp/beszel-agent" /usr/local/bin/beszel-agent
     rm -rf "$tmp"
   fi
   ok "beszel-agent $BESZEL_VERSION"
 
-  sudo install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
+  install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
   if [ "$(k3s --version 2>/dev/null | awk 'NR==1{print $3}')" != "$K3S_VERSION" ]; then
-    curl -sfL https://get.k3s.io | sudo INSTALL_K3S_VERSION="$K3S_VERSION" sh -s - server
+    # Skript und Programm geprüft laden; das Skript lädt dann selbst nichts mehr nach.
+    local k3s_tmp k3s_tag
+    k3s_tmp=$(mktemp -d)
+    k3s_tag=${K3S_VERSION//+/%2B}
+    fetch_verified "https://raw.githubusercontent.com/k3s-io/k3s/$k3s_tag/install.sh" \
+      "$k3s_tmp/install.sh" "$K3S_INSTALL_SHA256"
+    fetch_verified "https://github.com/k3s-io/k3s/releases/download/$k3s_tag/k3s-arm64" \
+      "$k3s_tmp/k3s" "$K3S_SHA256"
+    install -m 0755 "$k3s_tmp/k3s" /usr/local/bin/k3s
+    INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$k3s_tmp/install.sh" server
+    rm -rf "$k3s_tmp"
   fi
-  mkdir -p "$HOME/.kube"
-  sudo install -o aaron -g aaron -m 0600 /etc/rancher/k3s/k3s.yaml "$KUBECONFIG"
-  ok "k3s $K3S_VERSION"
+  # Cluster-Admin nur als root (KUBECONFIG oben, k3s legt die Datei mit 0600 an).
+  # aaron bekommt keinen Zugang; eine Kopie aus v1 wird entfernt.
+  rm -f "$OPERATOR_HOME/.kube/config"
+  ok "k3s $K3S_VERSION (Cluster-Admin nur root)"
 
   sops -d "$SECRETS/kubara-env-secret.yaml" >/dev/null \
     || die "Secrets lassen sich mit $AGE_KEY nicht entschlüsseln (falscher Key?)"
   ok "SOPS-Secrets entschlüsselbar"
 }
 
-# ── GitHub-Zugang (private Repos klonen, Renovate) ───────────────────────────
-setup_github() {
-  log "GitHub-Zugang"
-  if ! gh auth status >/dev/null 2>&1; then
-    warn "Bitte bei GitHub anmelden (Browser oder Gerätecode, mit 2FA):"
-    gh auth login --hostname github.com --git-protocol https --web
-  fi
-  git config --global credential.helper store
-  git config --global user.name "Aaron Penalver Höfler"
-  git config --global user.email "193275228+Guppy997@users.noreply.github.com"
-  if [ ! -s "$HOME/.git-credentials" ]; then
-    # Token direkt in die Datei, nie auf die Konsole
-    (umask 077 && printf 'https://Guppy997:%s@github.com\n' "$(gh auth token)" > "$HOME/.git-credentials")
-  fi
-  ok "gh angemeldet, ~/.git-credentials vorhanden"
-}
-
 # ── Host-Konfiguration ───────────────────────────────────────────────────────
 configure_host() {
   log "Host-Konfiguration"
-  sudo install -m 0644 "$HOST"/sysctl/*.conf /etc/sysctl.d/
-  sudo sysctl --system >/dev/null
-  sudo install -D -m 0644 "$HOST/journald/00-size-limit.conf" /etc/systemd/journald.conf.d/00-size-limit.conf
-  sudo systemctl restart systemd-journald
+  install -m 0644 "$HOST"/sysctl/*.conf /etc/sysctl.d/
+  sysctl --system >/dev/null
+  install -D -m 0644 "$HOST/journald/00-size-limit.conf" /etc/systemd/journald.conf.d/00-size-limit.conf
+  systemctl restart systemd-journald
   ok "sysctl, journald"
 
-  ln -sfn "$HOST/scripts/apt-upgrade-notify.sh" "$HOME/apt-upgrade-notify.sh"
-  sudo install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.service.d/10-ntfy.conf" \
+  # zram-Swap: 4 GB komprimiert im RAM (host/zram/zram-generator.conf)
+  install -m 0644 "$HOST/zram/zram-generator.conf" /etc/systemd/zram-generator.conf
+  # start statt restart: Ein Neustart nähme den Swap erst weg, das braucht so viel freien
+  # RAM, wie dort liegt (docs/incidents/2026-10-26-…). Eine neue Größe gilt ab dem Reboot.
+  systemctl daemon-reload
+  systemctl start systemd-zram-setup@zram0.service
+  if swapon --show=NAME --noheadings | grep -q zram0; then
+    ok "zram-Swap $(zramctl --noheadings --output DISKSIZE,ALGORITHM /dev/zram0 | xargs)"
+  else
+    warn "zram-Swap nicht aktiv: systemctl status systemd-zram-setup@zram0"
+  fi
+
+  ln -sfn "$HOST/scripts/apt-upgrade-notify.sh" "$OPERATOR_HOME/apt-upgrade-notify.sh"
+  install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.service.d/10-ntfy.conf" \
     /etc/systemd/system/apt-daily-upgrade.service.d/10-ntfy.conf
-  sudo install -m 0644 "$HOST/systemd/beszel-agent.service" /etc/systemd/system/beszel-agent.service
-  sudo systemctl daemon-reload
-  sudo systemctl enable --now beszel-agent >/dev/null 2>&1
+  install -m 0644 "$HOST/systemd/beszel-agent.service" /etc/systemd/system/beszel-agent.service
+  systemctl daemon-reload
+  systemctl enable --now beszel-agent >/dev/null 2>&1
   ok "Unattended-Upgrades → ntfy, Beszel-Agent"
 
-  ln -sfn "$HOST/backup.sh" "$HOME/backup.sh"
-  sudo install -m 0644 "$HOST/pi-backup.cron" /etc/cron.d/pi-backup
-  sudo install -m 0755 "$HOST/scripts/dns-watchdog.sh" /usr/local/bin/dns-watchdog.sh
-  sudo install -m 0644 "$HOST/cron/dns-watchdog" /etc/cron.d/dns-watchdog
-  sudo install -o root -g root -m 0755 "$HOST/claude-sudo" /usr/local/sbin/claude-sudo
-  ok "Backup, DNS-Watchdog, claude-sudo"
+  ln -sfn "$HOST/backup.sh" "$OPERATOR_HOME/backup.sh"
+  install -m 0644 "$HOST/pi-backup.cron" /etc/cron.d/pi-backup
+  install -m 0755 "$HOST/scripts/dns-watchdog.sh" /usr/local/bin/dns-watchdog.sh
+  install -m 0644 "$HOST/cron/dns-watchdog" /etc/cron.d/dns-watchdog
+  ok "Backup, DNS-Watchdog"
 
-  # SSH nur mit Schlüssel. Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
-  sudo install -o root -g root -m 0644 "$HOST/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf
-  if sudo sshd -t; then
-    sudo systemctl reload ssh
-    ok "SSH: nur Schlüssel, kein root-Login"
+  # root nimmt nur die YubiKey-Schlüssel aus keys/ssh/ an (öffentliche Teile).
+  # Über eine reguläre Datei, nicht /dev/stdin: install mit einer Pipe ist je
+  # nach coreutils-Variante unzuverlässig (Ubuntu 26.04 nutzt die Rust-uutils).
+  local keys_tmp
+  keys_tmp=$(mktemp)
+  cat "$REPO"/keys/ssh/*.pub > "$keys_tmp"
+  install -d -o root -g root -m 0700 /root/.ssh
+  install -o root -g root -m 0600 "$keys_tmp" /root/.ssh/authorized_keys
+  rm -f "$keys_tmp"
+
+  # SSH nur mit YubiKey-Schlüsseln und post-quantum Schlüsselaustausch.
+  # Erst prüfen, dann neu laden, sonst sperrt ein Fehler aus.
+  install -o root -g root -m 0644 "$HOST/ssh/10-hardening.conf" /etc/ssh/sshd_config.d/10-hardening.conf
+  if sshd -t; then
+    systemctl reload ssh
+    ok "SSH: nur YubiKey-Schlüssel, Schlüsselaustausch post-quantum, root nur mit YubiKey"
   else
-    sudo rm -f /etc/ssh/sshd_config.d/10-hardening.conf
+    rm -f /etc/ssh/sshd_config.d/10-hardening.conf
     warn "sshd-Konfiguration ungültig, 10-hardening.conf wieder entfernt"
   fi
 
-  # Updates ohne Handarbeit: Renovate und crontab, Docker per unattended-upgrades,
-  # Autodeploy, Sonntags-Neustart, Boot- und Wochenbericht, Lebenszeichen
+  # Updates ohne Handarbeit: unattended-upgrades nachts, Repo-Abgleich,
+  # Sonntags-Neustart, Boot- und Wochenbericht, Lebenszeichen
   bash "$HOST/updates.sh" | sed 's/^/    /'
 
-  sudo mkdir -p /mnt/backup
-  # Die Quelle ist für aaron lesbar, nur das Schreiben braucht root
-  # shellcheck disable=SC2024
-  grep -q '[[:space:]]/mnt/backup[[:space:]]' /etc/fstab || sudo tee -a /etc/fstab < "$HOST/fstab.backup" >/dev/null
-  if mountpoint -q /mnt/backup || sudo mount /mnt/backup 2>/dev/null; then
+  mkdir -p /mnt/backup
+  grep -q '[[:space:]]/mnt/backup[[:space:]]' /etc/fstab || tee -a /etc/fstab < "$HOST/fstab.backup" >/dev/null
+  if mountpoint -q /mnt/backup || mount /mnt/backup 2>/dev/null; then
     ok "Backup-Stick unter /mnt/backup"
   else
     warn "Backup-Stick nicht gemountet. Eingesteckt? Für restore.sh wird er gebraucht."
   fi
 
-  sudo bash "$HOST/ufw.sh" >/dev/null
+  bash "$HOST/ufw.sh" >/dev/null
   ok "UFW aktiv (LAN nur SSH/DNS, sonst nur Tailnet)"
 }
 
 # ── DNS: Unbound + Pi-hole ───────────────────────────────────────────────────
 setup_dns() {
   log "DNS: Unbound und Pi-hole"
-  sudo install -m 0644 "$HOST/unbound/pi-hole.conf" /etc/unbound/unbound.conf.d/pi-hole.conf
+  install -m 0644 "$HOST/unbound/pi-hole.conf" /etc/unbound/unbound.conf.d/pi-hole.conf
   [ -s /var/lib/unbound/root.hints ] \
-    || sudo curl -fsSL -o /var/lib/unbound/root.hints https://www.internic.net/domain/named.root
-  sudo systemctl enable unbound >/dev/null 2>&1
-  sudo systemctl restart unbound
+    || curl -fsSL -o /var/lib/unbound/root.hints https://www.internic.net/domain/named.root
+  systemctl enable unbound >/dev/null 2>&1
+  systemctl restart unbound
   ok "Unbound auf 127.0.0.1:5335"
 
   if ! command -v pihole >/dev/null; then
     # Der unbeaufsichtigte Installer übernimmt eine vorhandene pihole.toml und
     # schaltet den Stub-Listener von systemd-resolved selbst ab.
-    sudo install -D -m 0644 "$HOST/pihole/pihole.base.toml" /etc/pihole/pihole.toml
-    curl -sSL https://install.pi-hole.net | sudo PIHOLE_SKIP_OS_CHECK=true bash /dev/stdin --unattended
+    install -D -m 0644 "$HOST/pihole/pihole.base.toml" /etc/pihole/pihole.toml
+    local pihole_tmp
+    pihole_tmp=$(mktemp)
+    fetch_verified "https://raw.githubusercontent.com/pi-hole/pi-hole/$PIHOLE_VERSION/automated%20install/basic-install.sh" \
+      "$pihole_tmp" "$PIHOLE_INSTALL_SHA256"
+    PIHOLE_SKIP_OS_CHECK=true bash "$pihole_tmp" --unattended
+    rm -f "$pihole_tmp"
   fi
   ok "Pi-hole $(pihole version 2>/dev/null | grep -oE 'FTL version is v[0-9.]+' | awk '{print $NF}') (Listen, Hosts, Passwort kommen per restore.sh)"
 }
 
 # ── Tailscale ────────────────────────────────────────────────────────────────
+# Anmeldung ohne Browser: mit dem OAuth-Client aus host/secrets/tailscale-oauth.yaml
+# (Scope auth_keys, Tag tag:pi). Der Pi wird damit ein Gerät mit Tag: sein Schlüssel
+# läuft nicht ab, Exit-Node gibt autoApprovers frei (docs/disaster-recovery.md).
+# Das Secret geht über eine Datei nur für root an tailscale ("file:"), nie als
+# Argument, sonst stünde es kurz in der Prozessliste. Fehlt die Datei: Link wie bisher.
+TS_OAUTH="$REPO/host/secrets/tailscale-oauth.yaml"
+tailscale_login() {
+  local flags=(--advertise-exit-node --accept-dns=true)
+  if [ ! -f "$TS_OAUTH" ]; then
+    warn "Kein OAuth-Client ($TS_OAUTH). Den angezeigten Link im Browser öffnen:"
+    tailscale up "${flags[@]}"
+    return
+  fi
+  local dir secret
+  dir=$(mktemp -d)   # 0700, nur root
+  secret=$(sops -d --extract '["client_secret"]' "$TS_OAUTH") \
+    || die "$TS_OAUTH lässt sich nicht entschlüsseln"
+  [[ "$secret" == tskey-client-* ]] || { rm -rf "$dir"; die "client_secret in $TS_OAUTH ist kein OAuth-Client-Secret (tskey-client-…)"; }
+  # Testmaschinen melden sich flüchtig an (TAILSCALE_EPHEMERAL, docs/vm-test.md): Der Knoten verschwindet nach dem Abschalten
+  printf '%s?ephemeral=%s&preauthorized=true' "$secret" "${TAILSCALE_EPHEMERAL:-false}" > "$dir/key"
+  unset secret
+  local rc=0
+  tailscale up "${flags[@]}" --advertise-tags=tag:pi --auth-key="file:$dir/key" || rc=$?
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] || die "tailscale up mit dem OAuth-Client fehlgeschlagen (tag:pi in tagOwners? Client widerrufen?)"
+  ok "angemeldet mit dem OAuth-Client (tag:pi)"
+}
+
 setup_tailscale() {
   log "Tailscale"
   # UDP 41642 statt 41641: Auf 41641 kommt keine Direktverbindung zu open-claw
   # zustande, alles läuft dann übers DERP-Relay (siehe host/README.md).
   if ! grep -qx 'PORT="41642"' /etc/default/tailscaled; then
-    sudo sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
+    sed -i 's/^PORT=.*/PORT="41642"/' /etc/default/tailscaled
     grep -qx 'PORT="41642"' /etc/default/tailscaled \
-      || echo 'PORT="41642"' | sudo tee -a /etc/default/tailscaled >/dev/null
-    sudo systemctl restart tailscaled
+      || echo 'PORT="41642"' | tee -a /etc/default/tailscaled >/dev/null
+    systemctl restart tailscaled
   fi
   if ! tailscale status >/dev/null 2>&1; then
-    warn "Tailscale ist noch nicht angemeldet. Den angezeigten Link im Browser öffnen:"
-    sudo tailscale up --advertise-exit-node --accept-dns=true
+    tailscale_login
   fi
   # Auto-Update an. Seit 1.104 nimmt tailscale serve nur noch Verbindungen über
   # tailscale0 an; Host und Cluster sprechen deshalb interne Adressen an, nicht
   # die serve-URLs (docs/operations.md).
-  sudo tailscale set --auto-update=true >/dev/null 2>&1 || true
+  tailscale set --auto-update=true >/dev/null 2>&1 || true
   ok "Tailscale: $(tailscale status --json | jq -r '.Self.DNSName')"
-}
-
-# ── Host-Apps (Docker Compose) ───────────────────────────────────────────────
-setup_host_apps() {
-  log "Host-Apps"
-  local docker=(docker)
-  docker info >/dev/null 2>&1 || docker=(sudo docker)   # Gruppe greift erst nach neuer Anmeldung
-
-  local dir url
-  while read -r dir url; do
-    [[ -z "$dir" || "$dir" == \#* ]] && continue
-    [ -d "$HOME/$dir/.git" ] || git clone -q "$url" "$HOME/$dir"
-    mkdir -p "$HOME/$dir/data"
-    if [ -f "$HOME/$dir/.env" ]; then
-      (cd "$HOME/$dir" && "${docker[@]}" compose up -d --build >/dev/null)
-      ok "$dir"
-    else
-      (cd "$HOME/$dir" && "${docker[@]}" compose up -d --build backend frontend >/dev/null)
-      warn "$dir läuft ohne Tailscale-Sidecar: neuen Auth-Key in ~/$dir/.env (TS_AUTHKEY=…), dann 'docker compose up -d'"
-    fi
-  done < "$HOST/apps.txt"
-
-  mkdir -p "$HOME/homeassistant/config"
-  install -m 0644 "$HOST/apps/homeassistant/docker-compose.yml" "$HOME/homeassistant/docker-compose.yml"
-  (cd "$HOME/homeassistant" && "${docker[@]}" compose up -d >/dev/null)
-  ok "homeassistant (Konfiguration kommt per restore.sh)"
 }
 
 # ── Cluster ──────────────────────────────────────────────────────────────────
 # kubara liest .env (godotenv, KEY=value ohne Anführungszeichen). Die Secret-Werte
-# kommen aus der SOPS-Datei, der Rest aus host/kubara.env.
+# kommen aus der SOPS-Datei, der Rest aus host/kubara.env. ARGOCD_GIT_PAT_OR_PASSWORD
+# steht dort nur als Platzhalter, weil kubara das Feld verlangt; ein Git-Token aus
+# der SOPS-Datei wird nicht weitergereicht. anonymous_repo_access() entfernt die
+# Zugangsdaten danach aus Argo CD.
 write_kubara_env() {
   local env="$REPO/.env"
   if [ -s "$env" ]; then
-    ok ".env für kubara vorhanden"
+    # Der Klon gehört aaron; .env (mit Secrets) darf nur root lesen
+    chown root:root "$env"
+    chmod 600 "$env"
+    ok ".env für kubara vorhanden (nur root)"
     return
   fi
   (
     umask 077
-    { sops -d "$SECRETS/kubara-env-secret.yaml" | yq -r '.stringData | to_entries | .[] | .key + "=" + .value'
+    { sops -d "$SECRETS/kubara-env-secret.yaml" \
+        | yq -r '.stringData | to_entries | .[] | select(.key != "ARGOCD_GIT_PAT_OR_PASSWORD") | .key + "=" + .value'
       cat "$HOST/kubara.env"
     } > "$env"
   )
-  ok ".env für kubara erzeugt (0600, in .gitignore)"
+  ok ".env für kubara erzeugt (nur root, in .gitignore)"
+}
+
+# Auf einem frischen Cluster fehlen die CRDs, die das Argo-CD-Chart schon braucht:
+# ClusterExternalSecret/ClusterSecretStore (image-pull-secret) und ServiceMonitor
+# (Metriken des Controllers, Traefik und weitere Charts). kubara installiert sie nur
+# auf Wunsch; danach verwaltet Argo CD external-secrets und kube-prometheus-stack
+# selbst. Gibt die nötigen kubara-Flags aus, eins pro Zeile, leer = alles da.
+kubara_crd_flags() {
+  kubectl get crd clusterexternalsecrets.external-secrets.io >/dev/null 2>&1 || echo --with-es-crds
+  kubectl get crd servicemonitors.monitoring.coreos.com >/dev/null 2>&1 || echo --with-prometheus-crds
 }
 
 run_kubara() {
-  local out rc=0
+  local out rc=0 crds=()
+  mapfile -t crds < <(kubara_crd_flags)
+  if [ ${#crds[@]} -gt 0 ]; then ok "frischer Cluster: kubara ${crds[*]}"; fi
   out=$(mktemp)   # 0600; enthält kurz die kubara-Ausgabe mit Passwort
-  (cd "$REPO" && kubara bootstrap luna-sovereign-mesh) >"$out" 2>&1 || rc=$?
-  sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR) ' | sed 's/^/    /' || true
+  # kubara liest KUBECONFIG nicht, nur ~/.kube/config oder --kubeconfig. root hat
+  # keine ~/.kube/config (Cluster-Admin liegt nur unter /etc/rancher/k3s/).
+  (cd "$REPO" && kubara --kubeconfig "$KUBECONFIG" bootstrap luna-sovereign-mesh ${crds[@]+"${crds[@]}"}) >"$out" 2>&1 || rc=$?
+  sed -E 's/\x1b\[[0-9;]*m//g' "$out" | grep -viE 'passw' | grep -E ' (INF|WRN|ERR|FTL) ' | sed 's/^/    /' || true
   rm -f "$out"
   [ "$rc" -eq 0 ] || die "kubara bootstrap fehlgeschlagen (exit $rc)"
+}
+
+# Argo CD folgt main. Auf einer Testmaschine (ARGO_REVISION aus /etc/luna/site.local.env,
+# docs/vm-test.md) stattdessen einem anderen Branch: Jede Quelle, die auf dieses Repo
+# zeigt, bekommt dann diese Revision. Fremde Quellen (Helm-Charts) bleiben, wie sie sind.
+REPO_URL=https://github.com/Guppy997/luna-sovereign-mesh.git
+on_revision() {  # Manifest auf stdin → stdout
+  if [ "$ARGO_REVISION" = main ]; then cat; return; fi
+  REV="$ARGO_REVISION" URL="$REPO_URL" \
+    yq '(.. | select(type == "!!map" and .repoURL == strenv(URL)) | .targetRevision) = strenv(REV)'
+}
+# Die ApplicationSets legt kubara aus customer-service-catalog/.../argo-cd/values.yaml an
+# (mit main). Argo CD verwaltet sich nicht selbst, ein Patch bleibt bis zum nächsten kubara.
+appsets_on_revision() {
+  [ "$ARGO_REVISION" = main ] && return 0
+  local a
+  for a in $(kubectl -n argocd get applicationsets -o name); do
+    kubectl -n argocd get "$a" -o yaml | on_revision | kubectl replace -f - >/dev/null
+  done
+  warn "Testmaschine: Argo CD folgt dem Branch $ARGO_REVISION statt main"
+}
+
+# kubara v0.9 legt das Repo-Secret immer mit Benutzer, Passwort und
+# forceHttpBasicAuth an; mit dem Platzhalter-Passwort würde GitHub ablehnen.
+# Ohne die drei Felder liest Argo CD das öffentliche Repo anonym. Merge-Patch mit
+# null: entfernt die Felder und schlägt nicht fehl, wenn sie schon weg sind.
+anonymous_repo_access() {
+  kubectl -n argocd get secret https-init-repo-access >/dev/null 2>&1 \
+    || die "Argo-CD-Repo-Secret https-init-repo-access fehlt (kubara bootstrap gelaufen?)"
+  kubectl -n argocd patch secret https-init-repo-access --type=merge \
+    -p '{"data":{"username":null,"password":null,"forceHttpBasicAuth":null}}' >/dev/null
+  ok "Argo CD liest das Repo ohne Zugangsdaten"
+}
+
+# Argo CDs Redis braucht das Secret argocd-redis (Schlüssel auth). Im Chart legt es der
+# Job redis-secret-init an, ein Helm-Hook (pre-install); kubara wendet das gerenderte
+# Chart an statt helm install und lässt Hooks aus, also fehlt es auf einem frischen
+# Cluster und kein Argo-CD-Pod startet. Zufallswert auf dem Pi, wie der Job ihn macht;
+# er verlässt den Cluster nicht. Steht er schon, bleibt er.
+argocd_redis_secret() {
+  if kubectl -n argocd get secret argocd-redis >/dev/null 2>&1; then
+    ok "argocd-redis vorhanden"
+    return
+  fi
+  kubectl -n argocd create secret generic argocd-redis \
+    --from-file=auth=<(openssl rand -hex 32 | tr -d '\n') >/dev/null
+  ok "argocd-redis angelegt (Zufallswert, nur im Cluster)"
+}
+
+# Rollout in Stufen: Alles auf einmal (Images, Datenbanken, Speicher) bringt einen
+# Pi mit 8 GB an die Grenze, im VM-Test Last über 30 und kaum RAM frei. Erst die
+# Plattform aus kubaras ApplicationSet, dann die eigenen Apps in drei Gruppen.
+# Kyverno steht vorn: Seine Regeln prüfen Pods nur beim Anlegen.
+PLATFORM_APPS="traefik cert-manager external-secrets kube-prometheus-stack kyverno kyverno-policies"
+STAGE_APPS=(
+  "ntfy pocket-id vaultwarden argocd-oidc ai-access automation monitoring-alerts"
+  "homepage homeassistant lern-pwa fitness-pwa luna-pwa ausrichtung beszel"
+  "affine plane"   # Datenbanken; Apps, die hier nicht stehen, kommen auch in diese Stufe
+)
+STAGE_WAIT_MIN=${STAGE_WAIT_MIN:-15}
+
+# Wartet, bis die genannten Argo-Apps Healthy sind, höchstens STAGE_WAIT_MIN Minuten.
+# Bleibt eine hängen, geht es trotzdem weiter: rebuild-run.sh meldet am Ende, was
+# nicht grün ist. OutOfSync zählt hier nicht, es geht nur um die Last.
+wait_healthy() {  # $@=App-Namen ohne Präfix
+  local deadline missing
+  deadline=$(( $(date +%s) + STAGE_WAIT_MIN * 60 ))
+  while :; do
+    missing=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null | jq -r '
+      [.items[] | select(.status.health.status == "Healthy")
+       | .metadata.name | sub("^luna-sovereign-mesh-"; "")] as $ok
+      | $ARGS.positional - $ok | join(", ")' --args "$@") || missing="Argo CD nicht erreichbar"
+    if [ -z "$missing" ]; then ok "bereit: $*"; return 0; fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      warn "nach $STAGE_WAIT_MIN min nicht bereit: $missing (weiter mit der nächsten Stufe)"
+      return 0
+    fi
+    sleep 15
+  done
+}
+
+apply_app() {  # $1=Name ohne Präfix
+  on_revision < "$REPO/clusters/dev/apps/$1-application.yaml" | kubectl apply -f - >/dev/null
+}
+
+rollout_apps() {
+  local f a i last placed=" "
+  log "Plattform (kubara)"
+  appsets_on_revision
+  # shellcheck disable=SC2086  # Liste wird gewollt in Wörter zerlegt
+  wait_healthy $PLATFORM_APPS
+  for i in "${!STAGE_APPS[@]}"; do placed+="${STAGE_APPS[$i]} "; done
+  last=$(( ${#STAGE_APPS[@]} - 1 ))
+  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
+    a=$(basename "$f" -application.yaml)
+    [[ $placed == *" $a "* ]] || STAGE_APPS[last]+=" $a"
+  done
+  for i in "${!STAGE_APPS[@]}"; do
+    log "Applications, Stufe $((i + 1)) von ${#STAGE_APPS[@]}"
+    local applied=()
+    for a in ${STAGE_APPS[$i]}; do
+      if [ -f "$REPO/clusters/dev/apps/$a-application.yaml" ]; then apply_app "$a"; ok "$a"; applied+=("$a")
+      else warn "$a: keine Application in clusters/dev/apps"; fi
+    done
+    [ ${#applied[@]} -eq 0 ] || wait_healthy "${applied[@]}"
+  done
 }
 
 setup_cluster() {
@@ -305,47 +517,61 @@ setup_cluster() {
 
   log "Argo CD (kubara)"
   write_kubara_env
-  if kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 && [ "${FORCE_KUBARA:-0}" != 1 ]; then
+  # Ein abgebrochener Lauf hinterlässt argocd-server ohne die CRDs; dann läuft kubara
+  # noch einmal, sonst finden Traefik & Co. ihre ServiceMonitor-CRD nie
+  if kubectl -n argocd get deploy argocd-server >/dev/null 2>&1 && [ -z "$(kubara_crd_flags)" ] \
+     && [ "${FORCE_KUBARA:-0}" != 1 ]; then
     ok "Argo CD läuft schon (neu ausrollen: FORCE_KUBARA=1 ./bootstrap.sh cluster)"
   else
     run_kubara
   fi
+  argocd_redis_secret
+  anonymous_repo_access
   # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
   kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
   ok "homer-dashboard-Label"
 
-  log "Applications"
-  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
-    kubectl apply -f "$f" >/dev/null
-    ok "$(basename "$f" -application.yaml)"
-  done
+  rollout_apps
 
   log "Tailscale Serve"
   bash "$REPO/scripts/apply-tailscale-serve.sh" >/dev/null
-  ok "Ports 10000–10011"
+  ok "Ports aus scripts/apply-tailscale-serve.sh"
+
+  log "Konto für den KI-Assistenten"
+  bash "$HOST/claude-account.sh" | sed 's/^/    /'
 }
 
 next_steps() {
   log "Fertig. Nächste Schritte"
   cat <<'EOF'
+    Als root auf dem Pi:
     1. Warten, bis Argo CD alles synchronisiert hat:
          kubectl -n argocd get applications
     2. Daten zurückspielen (erst prüfen, dann echt):
+         cd /home/aaron/luna-sovereign-mesh
          ./restore.sh latest --dry-run
          ./restore.sh latest
-    3. Tailscale-Auth-Keys für die Sidecars der Host-Apps neu erzeugen und in
-       ~/<app>/.env eintragen (TS_AUTHKEY=…), dann dort 'docker compose up -d'.
-    4. Für die Docker-Gruppe einmal ab- und wieder anmelden.
     Details: docs/disaster-recovery.md
 EOF
+}
+
+# ── sudo nur mit YubiKey im Pi ───────────────────────────────────────────────
+# Als letzter Schritt: danach geht sudo nur noch mit einem YubiKey im Pi.
+lock_sudo() {
+  log "sudo mit YubiKey (pam_u2f)"
+  if [ -f "$REPO/keys/pam/u2f_keys" ]; then
+    bash "$HOST/pam/setup-u2f.sh" | sed 's/^/    /'
+  else
+    warn "keys/pam/u2f_keys fehlt: YubiKeys erst registrieren (keys/README.md), sudo bleibt wie es ist"
+  fi
 }
 
 main() {
   local what=${1:-all}
   preflight
   case "$what" in
-    all)     install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps; setup_cluster ;;
-    host)    install_packages; setup_github; configure_host; setup_dns; setup_tailscale; setup_host_apps ;;
+    all)     install_packages; configure_host; setup_dns; setup_tailscale; setup_cluster; lock_sudo ;;
+    host)    install_packages; configure_host; setup_dns; setup_tailscale; lock_sudo ;;
     cluster) setup_cluster ;;
     *)       die "Unbekannter Teil: $what (all|host|cluster)" ;;
   esac

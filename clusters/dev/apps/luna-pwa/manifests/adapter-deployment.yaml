@@ -17,6 +17,8 @@ spec:
         app.kubernetes.io/name: luna-adapter
         app.kubernetes.io/part-of: luna-pwa
     spec:
+      imagePullSecrets:
+        - name: image-pull-secret
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000      # 'node'-User im node:20-alpine-Image
@@ -25,9 +27,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: adapter
-          # Lokal gebautes ARM64-Image (in containerd importiert) -> kein Registry-Pull
-          image: luna-adapter:v0.1.12
-          imagePullPolicy: Never
+          # Gebaut von GitHub Actions im Repo luna-pwa (images.yml), privat in ghcr
+          image: ghcr.io/guppy997/luna-adapter:v0.1.12@sha256:8ae4fd02d1d0908e505fb1863daa008ded32f8eec560575a7f11183a84a73d4e
           env:
             - name: OPENCLAW_WS
               value: "ws://100.87.126.56:18789"

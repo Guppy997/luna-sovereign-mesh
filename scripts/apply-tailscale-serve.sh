@@ -15,10 +15,13 @@
 # siehe docs/wallpanel.md.
 set -euo pipefail
 
+[ "$(id -u)" -eq 0 ] || { echo "Bitte als root ausführen" >&2; exit 1; }
+
 TRAEFIK=http://10.43.53.234:80 # gepinnte ClusterIP, siehe traefik/values.yaml
 
+# 10000 und 10011 (Lern- und Fitness-PWA) gibt es seit v2 nicht mehr: Die Apps
+# laufen im Cluster mit eigenem Tailscale-Knoten (<app>.<tailnet>.ts.net).
 declare -A SERVE=(
-  [10000]=http://127.0.0.1:8090  # Lern-PWA (Host)
   [10001]=$TRAEFIK               # Homepage / ArgoCD / Grafana / Prometheus / Alertmanager
   [10002]=http://127.0.0.1:8081  # Pi-hole (Host)
   [10003]=http://10.43.235.81:80 # ntfy (gepinnte ClusterIP)
@@ -27,16 +30,14 @@ declare -A SERVE=(
   [10006]=$TRAEFIK               # Vaultwarden
   [10007]=$TRAEFIK               # Affine
   [10008]=$TRAEFIK               # Beszel
-  [10009]=$TRAEFIK               # Beaver Habits
   [10010]=http://127.0.0.1:8123  # Home Assistant (Host)
-  [10011]=http://127.0.0.1:8091  # Fitness-PWA (Host)
   [10012]=http://10.43.100.12:3000 # Homepage direkt ohne Traefik, fürs Wand-Tablet (gepinnte ClusterIP)
   [10013]=http://10.43.73.18:8090 # Beszel direkt ohne Traefik, fürs Wand-Tablet (gepinnte ClusterIP)
 )
 
 for port in "${!SERVE[@]}"; do
   echo "serve :${port} -> ${SERVE[$port]}"
-  sudo tailscale serve --bg --https="$port" "${SERVE[$port]}"
+  tailscale serve --bg --https="$port" "${SERVE[$port]}"
 done
 
 echo
