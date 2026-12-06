@@ -204,11 +204,24 @@ restore_pvc() {  # $1=ns $2=pvc $3=archiv
 # rsa_key.pub.pem, rsa_key.der, rsa_key.pub.der). Ohne ihn erzeugt es beim Start
 # ein neues Paar, und jede alte Sitzung endet: Nach einem Restore (Neuaufbau oder
 # Vorfall) meldet man sich überall neu an (docs/v2-plan.md, Datentabelle).
-drop_vaultwarden_key() {
+#
+# Dazu users.key_id leeren: Nach einer Rotation des Kontoschlüssels behält
+# Vaultwarden (bis mindestens 1.37.5) die alte ID, und neuere Clients bekommen
+# beim Anlegen von Einträgen 422 "Invalid key cipher" (vaultwarden#7927). Der
+# nächste Login trägt die aktuelle ID wieder ein; harmlos, wenn sie stimmte.
+reset_vaultwarden_keys() {
   local p n
   p=$(pvc_path vaultwarden vaultwarden-data) || die "PVC vaultwarden/vaultwarden-data nicht gefunden"
   n=$(find "$p" -maxdepth 1 -name 'rsa_key*' -print -delete | wc -l | tr -d ' ')
   ok "Vaultwarden: $n Schlüsseldatei(en) gelöscht, neues Paar beim Start, alte Sitzungen enden"
+  if [ -n "$(sqlite3 "$p/db.sqlite3" "SELECT 1 FROM pragma_table_info('users') WHERE name = 'key_id';")" ]; then
+    local o
+    o=$(stat -c '%u:%g' "$p/db.sqlite3")
+    n=$(sqlite3 "$p/db.sqlite3" "UPDATE users SET key_id = NULL WHERE key_id IS NOT NULL; SELECT changes();")
+    # sqlite3 läuft als root; falls es -wal/-shm anlegt, gehören sie danach wieder der App
+    chown "$o" "$p"/db.sqlite3*
+    ok "Vaultwarden: key_id bei $n Konto/Konten geleert, der nächste Login trägt sie neu ein"
+  fi
 }
 
 # ── Teile ────────────────────────────────────────────────────────────────────
@@ -227,7 +240,7 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
     plan "Argo-App luna-sovereign-mesh-$app anhalten, in $app alles außer /$keep/ auf 0 skalieren"
     if [ -n "$sql" ]; then plan "Datenbank $pgdb neu anlegen und aus $sql füllen"; fi
     for ((i = 0; i < ${#args[@]}; i += 2)); do plan "PVC $app/${args[i]} leeren und aus ${args[i+1]} füllen"; done
-    if [ "$app" = vaultwarden ]; then plan "rsa_key* löschen: neues Schlüsselpaar, alle alten Sitzungen enden"; fi
+    if [ "$app" = vaultwarden ]; then plan "rsa_key* löschen (neues Schlüsselpaar, alle alten Sitzungen enden), users.key_id leeren"; fi
     plan "wieder hochskalieren, Argo-App fortsetzen"
     return
   fi
@@ -239,7 +252,7 @@ part_k8s() {  # $1=app/namespace $2=regex-bleibt-an $3=pg-pod $4=pg-container $5
   if [ -n "$sql" ]; then restore_pg "$app" "$pgpod" "$pgc" "$pgdb" "$sql"; fi
   for ((i = 0; i < ${#args[@]}; i += 2)); do restore_pvc "$app" "${args[i]}" "${args[i+1]}"; done
   # vor dem Hochfahren, sonst lädt Vaultwarden den alten Schlüssel
-  if [ "$app" = vaultwarden ]; then drop_vaultwarden_key; fi
+  if [ "$app" = vaultwarden ]; then reset_vaultwarden_keys; fi
   scale_up "$app"
   argo_resume "$app"
   trap 'die "Abbruch in Zeile $LINENO (exit $?)"' ERR

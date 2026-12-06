@@ -178,13 +178,15 @@ What it does, per part:
 |---|---|---|
 | `affine` | Postgres `affine`, PVC `affine-storage` | pauses the Argo app, scales the app to 0, drops and recreates the database, replaces the PVC contents |
 | `plane` | Postgres `plane`, PVC `minio-data` | same |
-| `vaultwarden` | its data PVC | same, without a database; then deletes `rsa_key*`, so Vaultwarden makes a new key pair and every old session ends (log in again everywhere) |
+| `vaultwarden` | its data PVC | same, without a database; then deletes `rsa_key*`, so Vaultwarden makes a new key pair and every old session ends (log in again everywhere), and clears `users.key_id` (see below) |
 | `pocket-id` | PVC `pocket-id-data` | same as `vaultwarden`; users, passkeys and OIDC clients come back, readable only with the `ENCRYPTION_KEY` from SOPS |
 | `pwas` | PVCs `lern-pwa-data`, `fitness-pwa-data`, `ausrichtung-data` | same as `vaultwarden`, per app, then checks the SQLite database |
 | `homeassistant` | PVC `homeassistant-config` | same as `vaultwarden` |
 | `pihole` | `/etc/pihole`, `/etc/dnsmasq.d` | stops FTL, replaces both, starts FTL |
 
 Each cluster part first waits until its Argo CD application is `Synced`/`Healthy` (so Postgres is up too) and its volumes exist, for at most 15 minutes (`RESTORE_WAIT_MIN=30` for longer); the dry run lists what is still missing. A part that does not get ready, or fails, is skipped and the others go on; at the end the script names the skipped parts, prints the command to repeat them and exits with 1.
+
+**Why `users.key_id` is cleared:** after the account encryption key is rotated (as in step 3.1 of the [v2 plan](v2-plan.md)), Vaultwarden up to at least 1.37.5 keeps the old key id, and current Bitwarden clients then cannot create new items (HTTP 422 "Invalid key cipher", [vaultwarden#7927](https://github.com/dani-garcia/vaultwarden/issues/7927)); the web vault still can. With the field empty, the next login records the current id. If it was right anyway, nothing changes.
 
 Single parts: `./restore.sh latest pihole pwas`. An older day: `./restore.sh 2026-10-20`. With the recovery key instead of the SOPS key: `AGE_IDENTITY=/path/to/recovery-key.txt ./restore.sh latest`.
 

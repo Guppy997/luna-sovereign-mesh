@@ -23,7 +23,7 @@ The checklist for Phase 5 of the [v2.0 plan](v2-plan.md): the running v1 Pi is r
    ./restore.sh v2-migration affine plane vaultwarden pwas
    ```
 
-   Pocket ID, Home Assistant and Pi-hole start fresh in v2.0 and are not restored ([v2 plan, Data](v2-plan.md#data)). Afterwards follow [secrets.md, After the restore](secrets.md#after-the-restore): change the AFFiNE admin password, and remove MinIO's old `.minio.sys/` if MinIO does not start.
+   Pocket ID, Home Assistant and Pi-hole start fresh in v2.0 and are not restored ([v2 plan, Data](v2-plan.md#data)). The restore also repairs the Vaultwarden error 422 for new items ([disaster-recovery.md, step 6](disaster-recovery.md#6-restore-the-data)): log in again in the browser extension and create a test item there. Afterwards follow [secrets.md, After the restore](secrets.md#after-the-restore): change the AFFiNE admin password, and remove MinIO's old `.minio.sys/` if MinIO does not start.
 7. **Check what the VM could not (5.3):** the stick is mounted and tonight's backup reports success over ntfy; DNS from the LAN answers through Pi-hole; [`scripts/check-lan-exposure.py`](../scripts/check-lan-exposure.py) finds only the expected ports.
 8. **Pocket ID (5.4):** account and passkeys on both YubiKeys, group `luna-admins`, the OIDC clients and their secrets ([security.md, Pocket ID](security.md#pocket-id)). Then fill in the Grafana and Argo CD client secrets with `sops edit`.
 9. **Tailscale policy:** the Pi and the sidecars are new nodes with new tailnet addresses. Update the `hosts` entries and the addresses in `tests` of the policy, and drop the old `raspberrypi-1` target from the wall panel rule ([wallpanel.md](wallpanel.md#tailscale-policy)).
