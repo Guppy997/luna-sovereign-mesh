@@ -114,7 +114,8 @@ install_packages() {
   log "Pakete"
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml >/dev/null
+    curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml \
+    systemd-zram-generator >/dev/null
   ok "apt-Pakete"
 
   if ! command -v tailscale >/dev/null 2>&1; then
@@ -211,6 +212,18 @@ configure_host() {
   install -D -m 0644 "$HOST/journald/00-size-limit.conf" /etc/systemd/journald.conf.d/00-size-limit.conf
   systemctl restart systemd-journald
   ok "sysctl, journald"
+
+  # zram-Swap: 4 GB komprimiert im RAM (host/zram/zram-generator.conf)
+  install -m 0644 "$HOST/zram/zram-generator.conf" /etc/systemd/zram-generator.conf
+  # start statt restart: Ein Neustart nähme den Swap erst weg, das braucht so viel freien
+  # RAM, wie dort liegt (docs/incidents/2026-10-26-…). Eine neue Größe gilt ab dem Reboot.
+  systemctl daemon-reload
+  systemctl start systemd-zram-setup@zram0.service
+  if swapon --show=NAME --noheadings | grep -q zram0; then
+    ok "zram-Swap $(zramctl --noheadings --output DISKSIZE,ALGORITHM /dev/zram0 | xargs)"
+  else
+    warn "zram-Swap nicht aktiv: systemctl status systemd-zram-setup@zram0"
+  fi
 
   ln -sfn "$HOST/scripts/apt-upgrade-notify.sh" "$OPERATOR_HOME/apt-upgrade-notify.sh"
   install -D -m 0644 "$HOST/systemd/apt-daily-upgrade.service.d/10-ntfy.conf" \

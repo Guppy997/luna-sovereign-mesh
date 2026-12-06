@@ -62,6 +62,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **The bootstrap sets up zram swap** (4 GB, zstd, `vm.page-cluster=0`), as on the v1 Pi since the
+  [2026-06-12 incident](docs/incidents/2026-06-12-argocd-oom-crashloop.md). It had been added by hand and was
+  missing from the rebuild: the VM test froze the same way, with the kernel re-reading evicted program code at
+  about 700 MB/s.
 - **The bootstrap rolls the apps out in stages:** first the platform from kubara's ApplicationSet (Traefik,
   cert-manager, external-secrets, kube-prometheus-stack, Kyverno and its policies), then the own apps in three
   groups, AFFiNE and Plane last. Each stage waits until its apps are healthy, at most 15 minutes, then goes on
