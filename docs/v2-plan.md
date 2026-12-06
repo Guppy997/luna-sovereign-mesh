@@ -132,8 +132,8 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ### W8: Documentation
 
-- [ ] Disaster recovery, security design and README for v2.0
-- [ ] Migration guide from v1, changelog
+- [x] Disaster recovery, security design and README for v2.0 (#89)
+- [x] Migration guide from v1, changelog (#90)
 - [ ] One language, English, from the v2.0 release on (open-source standard, as in the operator's `repo-publish-standard`): code comments and script output translated; a "Conventions" section in the repository (English, Conventional Commits, no dashes); a CI check that rejects pull request titles that are not Conventional Commits; the operator aligns the `repo-anlegen` skill, which still asks for German commits. Until the release, commits and pull requests stay German; earlier German commits and pull request titles stay as they are, history is not rewritten
 
 ## Phase 3: New secrets (operator)
