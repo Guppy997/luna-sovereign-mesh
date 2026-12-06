@@ -411,6 +411,21 @@ anonymous_repo_access() {
   ok "Argo CD liest das Repo ohne Zugangsdaten"
 }
 
+# Argo CDs Redis braucht das Secret argocd-redis (Schlüssel auth). Im Chart legt es der
+# Job redis-secret-init an, ein Helm-Hook (pre-install); kubara wendet das gerenderte
+# Chart an statt helm install und lässt Hooks aus, also fehlt es auf einem frischen
+# Cluster und kein Argo-CD-Pod startet. Zufallswert auf dem Pi, wie der Job ihn macht;
+# er verlässt den Cluster nicht. Steht er schon, bleibt er.
+argocd_redis_secret() {
+  if kubectl -n argocd get secret argocd-redis >/dev/null 2>&1; then
+    ok "argocd-redis vorhanden"
+    return
+  fi
+  kubectl -n argocd create secret generic argocd-redis \
+    --from-file=auth=<(openssl rand -hex 32 | tr -d '\n') >/dev/null
+  ok "argocd-redis angelegt (Zufallswert, nur im Cluster)"
+}
+
 setup_cluster() {
   log "Cluster: Secrets aus SOPS"
   kubectl wait --for=condition=Ready node --all --timeout=300s >/dev/null
@@ -430,6 +445,7 @@ setup_cluster() {
   else
     run_kubara
   fi
+  argocd_redis_secret
   anonymous_repo_access
   # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
   kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null

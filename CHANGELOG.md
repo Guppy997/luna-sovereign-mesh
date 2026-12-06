@@ -62,6 +62,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **The bootstrap creates Argo CD's `argocd-redis` secret** when it is missing: the chart's `redis-secret-init`
+  job is a Helm hook, which kubara skips, so on a fresh cluster no Argo CD pod started. Random value made on the
+  Pi, as the job would. Found in the VM test.
 - **kubara installs the missing CRDs on a fresh cluster** (`--with-es-crds`, `--with-prometheus-crds`, only when
   they are absent): the Argo CD chart needs `ClusterExternalSecret` and `ServiceMonitor` before Argo CD can manage
   external-secrets and kube-prometheus-stack. A failed bootstrap reports to ntfy once instead of retrying for two
