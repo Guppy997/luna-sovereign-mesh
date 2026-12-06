@@ -183,7 +183,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 
 ### 8. Check
 
-- `tailscale serve status` lists ports 10000–10011.
+- `tailscale serve status` lists ports 10001–10008, 10010, 10012 and 10013.
 - Homepage at `https://raspberrypi-1.<tailnet>.ts.net:10001` shows every service as up.
 - `dig @<pi-ip> example.com` answers from the LAN; the Pi-hole admin works with the old password.
 - Vaultwarden, AFFiNE and Plane show the data from the backup.
@@ -205,7 +205,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 ## Not covered, and known limits
 
 - **Rehearse in a VM:** [vm-test.md](vm-test.md) rebuilds the Pi in a VM on the laptop, from the same cloud-init file and the backup copy.
-- **Not rehearsed end to end.** `bootstrap.sh` and `restore.sh` are checked with `bash -n`, shellcheck and a dry-run against the real stick, but have not yet rebuilt a Pi from scratch. Rehearse on a spare SD card before relying on them.
+- **Not rehearsed end to end.** `bootstrap.sh` and `restore.sh` are checked with `bash -n`, shellcheck and a dry-run against the real stick, but have not yet rebuilt a Pi from scratch. The rehearsal is the VM test in [vm-test.md](vm-test.md) (Phase 4 of the [v2.0 plan](v2-plan.md)); until it has passed, treat this walkthrough as untested.
 - **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.
 - **Not in the backup, start empty:** Loki logs, Prometheus metrics, Beszel history, the ntfy message cache. Dashboards and alert rules are in Git.

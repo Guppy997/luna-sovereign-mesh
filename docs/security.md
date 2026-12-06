@@ -133,13 +133,11 @@ flowchart TB
   cm --> ssh
   tok --> wrap --> gh
 
-  subgraph planned["Planned"]
-    p3["Phase 3: Pi secrets with age"]
-    p4["Phase 4: sudo with pam_u2f"]
-    p5["Phase 5: control station approves push"]
-    chk["Weekly security check → ntfy"]
+  subgraph v2["v2.0 on the Pi"]
+    sudo["sudo only with a key<br/>plugged into the Pi (pam_u2f)"]
+    pq["SOPS + backups<br/>post-quantum age"]
   end
-  ssh -.-> p4
+  ssh -.-> sudo
 ```
 
 ### Limits
@@ -150,17 +148,17 @@ What this setup does **not** protect against, stated plainly:
 - **Malware running as my own user.** It cannot copy the SSH private keys, which never leave the YubiKey, but it can wait for an open approval window and use it, or start a request at the moment I expect to touch anyway. Short windows with a fixed expiry and closing on wake reduce this; they do not prevent it.
 - **Not quantum-safe.** `ed25519` signatures, and therefore the SSH keys, would be broken by a sufficiently large quantum computer. There is no practical post-quantum option for FIDO2 SSH keys yet.
 
-### Next phases
+### Phases
 
 | Phase | What | State |
 |---|---|---|
 | 1 and 2 | YubiKeys, `ed25519-sk` SSH, old key files removed, encrypted `gh` token, notifications, approval windows | done (Dec 2026) |
-| 3 | Secrets on the Pi encrypted with age instead of plaintext files | planned |
+| 3 | Secrets on the Pi encrypted with age instead of plaintext files | in v2.0: the Pi's key is stored encrypted in the repository and unlocked with a touch; no plaintext tokens left on the Pi |
 | 4 | sudo through `pam_u2f`: root needs the physical key, which ends passwordless sudo | in v2.0 (W3), active after the rebuild |
-| 5 | The control station approves `git push`, enforced on the target in the same way | planned |
-| afterwards | A weekly security check that reports its result through ntfy | planned |
+| 5 | The control station approves `git push`, enforced on the target in the same way | not in v2.0; `main` gets branch protection and signed commits instead (v2 plan, 6.2) |
+| afterwards | A weekly security check that reports its result through ntfy | after the v2.0 switch (v2 plan, 6.5) |
 
-**In progress: v2.0.** A rebuild on Ubuntu 26.04 LTS with new credentials everywhere, post-quantum encryption, a hardware-gated vault as the single source of truth, a restricted account for the AI assistant and a rebuild that takes one command. See the [v2.0 plan](v2-plan.md) and ADRs [0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md) and [0003](adr/0003-one-command-rebuild.md).
+**v2.0: built, rebuild test pending.** A rebuild on Ubuntu 26.04 LTS with new credentials everywhere, post-quantum encryption, a hardware-gated vault as the single source of truth, a restricted account for the AI assistant and a rebuild that takes one command. See the [v2.0 plan](v2-plan.md) and ADRs [0002](adr/0002-human-only-secrets-with-a-hardware-gated-vault.md) and [0003](adr/0003-one-command-rebuild.md).
 
 Still open from the original plan and not part of these phases: passkeys for the GitHub and Tailscale logins and the offline age recovery key on a YubiKey. (Vaultwarden has FIDO2 on both YubiKeys since step 3.1 of the v2 plan.)
 
@@ -302,7 +300,7 @@ Every archive except the SOPS key is encrypted to two recipients: the **recovery
 
 Everything is kept for 14 days (`RETENTION_DAYS`). A daily set is about 530 MB and takes about 40 s. Failures are pushed to ntfy.
 
-**Known gap:** the stick sits in the Pi, so fire, theft or a power surge would take both. An off-site copy is still open.
+**Single medium, by decision:** the stick sits in the Pi, so fire, theft or a power surge would take both. A second copy on a drive at the laptop was built and dropped, because plugging it in every week cost more than it saved ([v2 plan](v2-plan.md#not-in-v20)). The repository, the keys and the vault survive such a loss; the app data would not.
 
 Log: `/mnt/backup/backup.log`
 

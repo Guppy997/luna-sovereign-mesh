@@ -43,6 +43,11 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- README, `docs/security.md` and `docs/disaster-recovery.md` describe v2.0: status "v2.0 built, rebuild test
+  pending", components with Pocket ID, Home Assistant and the own apps in the cluster, the port map with the
+  apps' own tailnet names, the security phases as v2.0 implements them, the single backup medium as a
+  decision. `scripts/apply-tailscale-serve.sh` drops ports 10000 and 10011, which pointed at host apps that no
+  longer exist.
 - Security docs no longer claim that nothing is reachable from the local network: DNS and key-only SSH are
   open there. The host firewall trusts the tailnet interface; per-device limits come from the Tailscale ACLs.
 - README no longer says that no data leaves the local network: the OpenClaw backend runs on a cloud VM,
