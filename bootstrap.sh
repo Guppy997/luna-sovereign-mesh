@@ -53,6 +53,9 @@ YQ_VERSION="v4.54.1"
 YQ_SHA256="189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
 KUBARA_VERSION="0.9.0"
 KUBARA_SHA256="2516d53e83bde92cea09c836a85b423fa0982dfc14224dd46a4ede49849b7253"
+# kubara ruft helm auf (helm repo add, helm upgrade). Helm 3: dazu passt kubara 0.9; Helm 4 erst mit dem kubara-Update
+HELM_VERSION="v3.22.1"
+HELM_SHA256="4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d"
 BESZEL_VERSION="0.21.0"
 BESZEL_SHA256="82804205a370a790679e836c3c3d658bc804205517e1c3f676dba9fad064ade5"
 # Jede *_SHA256 gehört zur arm64-Datei ihrer Version. Bei einem Versionswechsel die Prüfsumme mitändern
@@ -154,6 +157,16 @@ install_packages() {
     rm -f "$deb"
   fi
   ok "kubara $KUBARA_VERSION"
+
+  if [ "$(helm version --template '{{.Version}}' 2>/dev/null)" != "$HELM_VERSION" ]; then
+    local helmtmp
+    helmtmp=$(mktemp -d)
+    fetch_verified "https://get.helm.sh/helm-$HELM_VERSION-linux-arm64.tar.gz" "$helmtmp/helm.tar.gz" "$HELM_SHA256"
+    tar -xzf "$helmtmp/helm.tar.gz" -C "$helmtmp" linux-arm64/helm
+    install -m 0755 "$helmtmp/linux-arm64/helm" /usr/local/bin/helm
+    rm -rf "$helmtmp"
+  fi
+  ok "helm $HELM_VERSION"
 
   if [ "$(/usr/local/bin/beszel-agent -v 2>/dev/null | awk '{print $NF}')" != "$BESZEL_VERSION" ]; then
     local tmp
