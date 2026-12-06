@@ -112,6 +112,9 @@ preflight() {
 # ── Pakete und Werkzeuge ─────────────────────────────────────────────────────
 install_packages() {
   log "Pakete"
+  # Vor dem Paket: systemd-zram-generator startet zram beim Installieren sofort mit
+  # seinen Standardwerten (lzo-rle); ein späteres start ändert daran nichts mehr.
+  install -m 0644 "$HOST/zram/zram-generator.conf" /etc/systemd/zram-generator.conf
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
     curl ca-certificates gnupg git jq dnsutils sqlite3 rsync unbound ufw sysstat python3-yaml \
@@ -213,12 +216,25 @@ configure_host() {
   systemctl restart systemd-journald
   ok "sysctl, journald"
 
-  # zram-Swap: 4 GB komprimiert im RAM (host/zram/zram-generator.conf)
+  # zram-Swap: 4 GB komprimiert im RAM (host/zram/zram-generator.conf, liegt seit
+  # install_packages schon in /etc)
   install -m 0644 "$HOST/zram/zram-generator.conf" /etc/systemd/zram-generator.conf
-  # start statt restart: Ein Neustart nähme den Swap erst weg, das braucht so viel freien
-  # RAM, wie dort liegt (docs/incidents/2026-10-26-…). Eine neue Größe gilt ab dem Reboot.
   systemctl daemon-reload
   systemctl start systemd-zram-setup@zram0.service
+  # Läuft zram mit anderem Algorithmus (Paket war schon da), nur neu starten, wenn kaum
+  # etwas im Swap liegt: Ein Neustart nimmt den Swap erst weg und braucht so viel freien
+  # RAM, wie dort liegt (docs/incidents/2026-10-26-…). Sonst gilt die Konfiguration ab dem Reboot.
+  local want have used
+  want=$(sed -n 's/^compression-algorithm *= *//p' "$HOST/zram/zram-generator.conf")
+  have=$(zramctl --noheadings --output ALGORITHM /dev/zram0 2>/dev/null | xargs)
+  if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    used=$(swapon --show=NAME,USED --bytes --noheadings | awk '$1=="/dev/zram0"{print $2}')
+    if [ "${used:-0}" -lt $((256 * 1024 * 1024)) ]; then
+      systemctl restart systemd-zram-setup@zram0.service
+    else
+      warn "zram läuft mit $have statt $want; gilt ab dem nächsten Reboot"
+    fi
+  fi
   if swapon --show=NAME --noheadings | grep -q zram0; then
     ok "zram-Swap $(zramctl --noheadings --output DISKSIZE,ALGORITHM /dev/zram0 | xargs)"
   else
