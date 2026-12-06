@@ -127,7 +127,7 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 ### W7: GitHub and backups
 
 - [x] Argo CD reads the public repository without a token; no Git credentials on the Pi. The app manifests live in this repository and the images come from the registry, so nothing on the Pi clones the private app repositories. kubara 0.9 insists on a Git password, so it gets the placeholder `none` and `bootstrap.sh` (and `argo-upgrade.sh`) remove the credentials from the repository secret afterwards. No `gh` and no `~/.git-credentials` on the Pi; the weekly report asks the public search API anonymously and so sees only the public repositories
-- [ ] Backups on the stick, a second copy elsewhere (an exFAT drive; FAT32 stops at 4 GB per file)
+- [x] Backups on the stick, a second copy elsewhere (W7): `scripts/backup-copy.sh` on the laptop copies the newest set as `aaron` onto an exFAT or APFS drive (FAT32 is refused, it stops at 4 GB per file), checks it against the `SHA256SUMS` the nightly backup now writes, and keeps the 8 newest sets and one per month for 12 months. The weekly report asks for a copy when the last one is older than 14 days ([disaster-recovery.md](disaster-recovery.md#second-copy-on-a-drive-at-the-laptop))
 - [x] Pocket ID in backup and restore: `backup.sh` saves `pocket-id-data` like a PWA (consistent SQLite snapshot plus uploads), `restore.sh` has the part `pocket-id`. The backup opens only together with the `ENCRYPTION_KEY` from SOPS
 
 ### W8: Documentation

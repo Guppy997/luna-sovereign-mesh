@@ -73,6 +73,16 @@ else
   [ "$age" -gt 1 ] && todo+=("Letztes Backup ist $age Tage alt ($(basename "$newest"))")
 fi
 
+# Zweite Kopie auf der Platte am Laptop (scripts/backup-copy.sh schreibt die Markierung)
+copy="$HOME/.config/pi-maintenance/backup-copy"
+if [ ! -s "$copy" ]; then
+  todo+=("Noch keine zweite Kopie der Backups: Platte am Laptop anstecken, scripts/backup-copy.sh <pi> /Volumes/<platte>")
+else
+  copied=$(cut -d' ' -f1 "$copy")
+  cage=$(( (now - $(date -d "$copied" +%s)) / 86400 ))
+  [ "$cage" -gt 14 ] && todo+=("Letzte zweite Kopie der Backups ist $cage Tage alt ($copied): scripts/backup-copy.sh <pi> /Volumes/<platte>")
+fi
+
 disk=$(df --output=pcent / | tail -1 | tr -dc '0-9')
 [ "$disk" -ge 85 ] && todo+=("Platte zu ${disk}% voll")
 mem=$(free -m | awk '/^Mem:/ {print $7}')

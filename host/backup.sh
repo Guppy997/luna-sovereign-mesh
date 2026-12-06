@@ -213,6 +213,12 @@ $KUBECTL get secrets -A --field-selector type!=kubernetes.io/service-account-tok
 # Der Pi-Schlüssel wird nicht mehr mitgesichert: er liegt verschlüsselt im Repo
 # (keys/pi-identity.*.age, ADR 0003).
 
+# Prüfsummen über die verschlüsselten Dateien: Damit prüft die Kopie auf dem
+# Laptop (scripts/backup-copy.sh), dass nichts kaputt angekommen ist und der Stick
+# seit der Nacht nichts verändert hat, ohne etwas zu entschlüsseln.
+log "Prüfsummen..."
+(cd "$DEST" && sha256sum -- *.age > SHA256SUMS)
+
 # ── Aufräumen ─────────────────────────────────────────────────────────────────
 # Erst NACH dem erfolgreichen Lauf: ein Abbruch oben soll nie dazu führen, dass
 # alte Stände weg sind und der neue unvollständig ist.

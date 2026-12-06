@@ -112,6 +112,8 @@ history and in the [incident postmortems](docs/incidents/).
   and the unused `openclaw-dashboard-token` is removed.
 - `docs/secrets.md`: exact settings for the new registry token, both Tailscale OAuth clients and the AI server's
   SSH key, and when each old credential may be revoked (Phase 6.1, after the switch; not while the v1 Pi runs).
+- Second backup copy: `scripts/backup-copy.sh` copies the newest set onto a drive at the laptop and checks it against
+  the `SHA256SUMS` the nightly backup now writes; the weekly report reminds after 14 days without a copy.
 - Restoring Vaultwarden deletes its `rsa_key*` files before it starts again: it makes a new key pair, and every
   session from before the restore ends.
 - No GitHub credentials on the Pi: `bootstrap.sh` neither logs in `gh` nor writes `~/.git-credentials`, Argo CD

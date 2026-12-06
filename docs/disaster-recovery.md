@@ -189,6 +189,22 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 - Vaultwarden, AFFiNE and Plane show the data from the backup.
 - The next night's backup (03:00) reports success over ntfy.
 
+## Second copy on a drive at the laptop
+
+The stick sits next to the Pi, so fire, theft or a power surge would take both. A second copy goes onto a drive that lives somewhere else and is plugged into the laptop now and then, about once a week:
+
+```bash
+scripts/backup-copy.sh <pi> /Volumes/<drive>
+```
+
+It logs in as `aaron` (one touch of YubiKey 2; the stick is readable without root, and everything on it is encrypted), copies the newest backup folder to `<drive>/luna-backup/<date>`, and checks it against the `SHA256SUMS` the nightly backup writes. A copy that does not match is thrown away: then the stick itself is suspect. Nothing is decrypted, so the laptop needs no key.
+
+- **Drive:** exFAT or APFS. FAT32 is refused, it stops at 4 GB per file.
+- **Kept on the drive:** the 8 newest sets and the newest of each of the last 12 months, about 20 sets of roughly 530 MB.
+- **Reminder:** the script leaves a note on the Pi (`~/.config/pi-maintenance/backup-copy`); the weekly report asks for a copy when the last one is older than 14 days, or when there has never been one.
+
+To restore from the drive, copy a set back into a folder named like its date and point `restore.sh` at it, as the VM test does ([vm-test.md](vm-test.md#3-backup-copy-into-the-vm)): `BACKUP_ROOT=<folder> ./restore.sh latest`, or put it onto a new stick under `/mnt/backup/<date>`.
+
 ## Where everything comes from
 
 | What | Source |
@@ -206,7 +222,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 
 - **Rehearse in a VM:** [vm-test.md](vm-test.md) rebuilds the Pi in a VM on the laptop, from the same cloud-init file and the backup copy.
 - **Not rehearsed end to end.** `bootstrap.sh` and `restore.sh` are checked with `bash -n`, shellcheck and a dry-run against the real stick, but have not yet rebuilt a Pi from scratch. Rehearse on a spare SD card before relying on them.
-- **One data copy.** The stick sits next to the Pi. An off-site copy of the encrypted archives is still open.
+- **The second copy is manual.** It is only as fresh as the last time the drive was plugged in; the weekly report reminds after 14 days.
 - **Data written after 03:00 is lost.** The restore drops and recreates the databases.
 - **Not in the backup, start empty:** Loki logs, Prometheus metrics, Beszel history, the ntfy message cache. Dashboards and alert rules are in Git.
 - **Expiry dates:** the registry pull token. The Pi's Tailscale key does not expire once it is logged in with the OAuth client (`tag:pi`); logged in through the link, it does, and the weekly report warns 30 days ahead. An expired pull token shows up as failed image pulls. Argo CD needs no GitHub token any more, so the failure of the [2026-07-05 incident](incidents/2026-07-05-argocd-github-token-expiry.md) cannot recur.

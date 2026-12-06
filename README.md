@@ -199,7 +199,7 @@ Deliberate decisions that would look different on a multi-node production platfo
 - **The `tailscale serve` port map lives outside GitOps.** It is host state in tailscaled; [`scripts/apply-tailscale-serve.sh`](scripts/apply-tailscale-serve.sh) is the source of truth and restores it.
 - **Traefik routes by header, not by port.** The Traefik `tailscale serve` ports pick the app from `X-Forwarded-Host`, which `tailscale serve` builds from the client's `Host` header. A client that may reach one Traefik port can therefore reach every Traefik app. Personal devices may reach every port anyway; restricted clients such as the wall panel get direct ports to a pinned ClusterIP instead. One Traefik entrypoint per port would close this properly.
 - **Auto-merge plus auto-sync.** Renovate patch updates merge without a human, and Argo CD applies them right away. CI is the only gate in between, which is why it validates schemas and not just syntax.
-- **Backups live on a single medium.** Daily backups go to a USB drive (credentials age-encrypted); an off-site copy is next on the list.
+- **The second backup copy is manual.** Daily backups go to a USB drive next to the Pi (age-encrypted); a second copy goes onto a drive at the laptop when it is plugged in, with a reminder after 14 days.
 
 ## Target Hardware
 
@@ -220,7 +220,7 @@ In active use since June 2026 on a single node. The core platform (GitOps, zero-
 - **Backup consolidation:** three overlapping backup paths merged into one script; credentials encrypted with age before they touch the USB medium; **restore verified end-to-end** for the first time, not just assumed.
 - **Housekeeping:** journald capped (was unbounded at 10% of disk), unattended-upgrade reports moved from a non-existent MTA to ntfy, a failing `unbound-resolvconf` unit retired.
 
-**Up next:** off-site copy of the encrypted backup set (currently single-medium), re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)). Further out: sudo through `pam_u2f` with the hardware keys, which also ends the permanent passwordless sudo entry, and the remaining phases of the [hardware key plan](docs/security.md#next-phases).
+**Up next:** re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)). Further out: sudo through `pam_u2f` with the hardware keys, which also ends the permanent passwordless sudo entry, and the remaining phases of the [hardware key plan](docs/security.md#next-phases).
 
 ## Running Services
 

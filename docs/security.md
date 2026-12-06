@@ -302,7 +302,7 @@ Every archive except the SOPS key is encrypted to two recipients: the **recovery
 
 Everything is kept for 14 days (`RETENTION_DAYS`). A daily set is about 530 MB and takes about 40 s. Failures are pushed to ntfy.
 
-**Known gap:** the stick sits in the Pi, so fire, theft or a power surge would take both. An off-site copy is still open.
+Every set also gets a `SHA256SUMS` over its encrypted files. A second copy goes onto a drive that is kept elsewhere and plugged into the laptop about once a week (`scripts/backup-copy.sh`, [disaster-recovery.md](disaster-recovery.md#second-copy-on-a-drive-at-the-laptop)), so fire, theft or a power surge at the Pi no longer take every copy. It is checked against the checksums and never decrypted on the laptop.
 
 Log: `/mnt/backup/backup.log`
 
