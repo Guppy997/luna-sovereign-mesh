@@ -5,6 +5,9 @@
 #   rebuild-run.sh              bootstrap.sh, warten bis alle Argo-Apps grün sind, ntfy
 #   rebuild-run.sh --restore    danach auch restore.sh latest, zweite Nachricht
 #
+# Exit-Code: 0 nur, wenn bootstrap.sh durchlief, alle Argo-Apps grün sind und (mit
+# --restore) das Restore vollständig war.
+#
 # Nebenher misst der Dienst luna-measure den Knoten (rollout-measure.sh, ADR 0005);
 # die Auswertung steht am Ende in der Ausgabe und in der ntfy-Nachricht.
 #
@@ -40,12 +43,21 @@ notify() {  # $1=Titel $2=Tags $3=Priorität $4=Text [$5=Versuche, Standard 6]
   printf '    ntfy nicht erreichbar. Nachricht: %s\n%b\n' "$1" "$4"
 }
 
-# Argo-Apps, die nicht Synced/Healthy sind, je Zeile "name: sync/health"
-apps_not_green() {
-  kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null \
-    | jq -r '.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
-             | "\(.metadata.name | sub("^luna-sovereign-mesh-"; "")): \(.status.sync.status)/\(.status.health.status)"' \
-    || echo "Argo CD nicht erreichbar"
+# Setzt $bad (Argo-Apps, die nicht Synced/Healthy sind, je Zeile "name: sync/health";
+# leer = alle grün) und $total. Antwortet der API-Server nicht, bleibt $total beim
+# letzten bekannten Wert: Sonst hieße es bei einem überlasteten Knoten "13 von 0".
+NO_API="Argo CD nicht erreichbar"
+total=0
+check_apps() {
+  local json
+  if ! json=$(kubectl -n argocd get applications.argoproj.io -o json 2>/dev/null); then
+    bad=$NO_API
+    return
+  fi
+  total=$(jq '.items | length' <<<"$json")
+  bad=$(jq -r '.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")
+               | "\(.metadata.name | sub("^luna-sovereign-mesh-"; "")): \(.status.sync.status)/\(.status.health.status)"' <<<"$json")
+  [ "$total" -gt 0 ] || bad="keine Argo-Apps gefunden"
 }
 
 start=$(date +%s)
@@ -82,7 +94,7 @@ log "Warten, bis alle Argo-Apps Synced/Healthy sind (max. $WAIT_APPS_MIN min)"
 deadline=$(( $(date +%s) + WAIT_APPS_MIN * 60 ))
 last=0
 while :; do
-  bad=$(apps_not_green)
+  check_apps
   [ -z "$bad" ] && break
   [ "$(date +%s)" -ge "$deadline" ] && break
   if [ $(( $(date +%s) - last )) -ge 120 ]; then
@@ -91,7 +103,6 @@ while :; do
   fi
   sleep 20
 done
-total=$(kubectl -n argocd get applications.argoproj.io --no-headers 2>/dev/null | wc -l | tr -d ' ')
 measure_report
 # Nachrichtentext mit \n; notify() gibt ihn mit printf %b aus
 if [ "$RESTORE" = 1 ]; then
@@ -99,18 +110,26 @@ if [ "$RESTORE" = 1 ]; then
 else
   next='\nDaten zurückspielen: restore.sh latest (docs/disaster-recovery.md)'
 fi
+# Exit-Code 1, wenn nicht alles grün ist: scripts/rebuild.sh meldet dann
+# "mit Fehler beendet" statt "Neuaufbau fertig". Die Messung ändert ihn nicht.
+apps_rc=0
 if [ -z "$bad" ]; then
   echo "    alle $total grün"
   notify "Neuaufbau: alles läuft" "white_check_mark" "default" \
     "Nach $(minutes) min sind alle $total Argo-Apps grün.$verdict$next"
 else
-  n=$(echo "$bad" | wc -l | tr -d ' ')
+  apps_rc=1
+  if [ "$bad" = "$NO_API" ] || [ "$total" -eq 0 ]; then
+    title="Neuaufbau: $bad"
+  else
+    title="Neuaufbau: $(echo "$bad" | wc -l | tr -d ' ') von $total Apps nicht grün"
+  fi
   printf '    nach %s min noch nicht grün:\n%s\n' "$WAIT_APPS_MIN" "$bad"
-  notify "Neuaufbau: $n von $total Apps nicht grün" "warning" "high" \
+  notify "$title" "warning" "high" \
     "Nach $(minutes) min noch offen:\n$bad$verdict$next"
 fi
 
-[ "$RESTORE" = 1 ] || exit 0
+[ "$RESTORE" = 1 ] || exit "$apps_rc"
 
 # ── Restore ──────────────────────────────────────────────────────────────────
 log "Restore (latest)"
@@ -127,4 +146,5 @@ else
   notify "Restore unvollständig" "warning" "high" \
     "Backup ${backup:-?}. Nicht zurückgespielt: ${skipped:-unbekannt (Abbruch)}\nAusgabe: journalctl -u luna-bootstrap\nWiederholen als root: restore.sh latest ${skipped}"
 fi
+[ "$rc" -ne 0 ] || rc=$apps_rc
 exit "$rc"
