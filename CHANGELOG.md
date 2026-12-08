@@ -107,6 +107,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   still for five minutes at a time and never became ready, Go programs lost their `SIGURG`.
   `host/apparmor/cri-containerd.apparmor.d` is that profile plus the two rules of the upstream fix; the bootstrap
   loads it before k3s starts ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).
+- **AFFiNE and Plane become healthy on a rebuilt node.** Their manifests still defined the volumes of Postgres 16
+  as a way back. Nothing mounts them, so on a new node they stayed `Pending` and Argo CD kept the applications at
+  `Progressing` although every pod ran. The two claims are removed.
 - **Postgres for AFFiNE and Plane gets a startup probe** (up to 10 minutes). In the VM test the liveness probe
   killed both databases while they were still starting under load (exit 137), 88 times in six hours.
 - **The bootstrap sets up zram swap** (4 GB, zstd, `vm.page-cluster=0`), as on the v1 Pi since the

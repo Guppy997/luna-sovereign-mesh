@@ -74,8 +74,8 @@ server (Garage, SeaweedFS) is open for after v2.0.
 ## Postgres 16 → 18 (2026-10-04)
 
 Plane and AFFiNE were migrated by dump/restore onto new PVCs (`*-pg18`); per-table row counts matched.
-The old PVCs (`postgresql-data`, `affine-postgres-data`) are still defined as a way back and can be removed
-once 18 has run for a while.
+The old PVCs (`postgresql-data`, `affine-postgres-data`) were kept as a way back and are gone with v2.0: on a
+rebuilt node nothing mounts them, they stay `Pending`, and Argo CD then never reports the application as healthy.
 
 ## `tailscale serve` only answers on `tailscale0` (since 1.104)
 
