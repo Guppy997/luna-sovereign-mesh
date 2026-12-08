@@ -34,6 +34,16 @@ but may use 8.4 GiB, so the scheduler packs everything onto the node.
 used by what runs outside of pods: mainly k3s itself. Under pressure the kernel swaps out the control plane
 (1.5 GB in the VM), and the API server stalls.
 
+**Containers could not signal their own processes.** Found later, when AFFiNE was switched on alone on a calm
+node and its database still did not start. Ubuntu 26.04 sets `kernel.apparmor_restrict_unprivileged_unconfined=1`
+(24.04, and with it the v1 Pi, does not). Container processes then carry the label
+`cri-containerd.apparmor.d//&unconfined`, and the signal rule in the profile that containerd v2.3.7 brings does
+not match it. The kernel log of the VM showed 1,070 denials within 80 minutes, from Postgres, Argo CD's
+`git-lfs` and `helm`, ntfy, Tailscale, Traefik, Kyverno and external-secrets. Postgres wakes its processes by
+signal: without it the server stood still for exactly five minutes twice, connections hung in "authentication",
+the startup probe ran out. The 95 hanging Postgres connections of the second run were first put down to the
+overload; they had this cause. How much it added to the node tipping over cannot be told apart afterwards.
+
 Ruled out by measurement: Kyverno (about one report every two seconds), the request volume at the API server
 (about 11 requests per second) and the kernel settings (identical on v1 and in the VM).
 
@@ -94,6 +104,11 @@ core from 3.6 GiB to about 2.6 GiB of requests and leaves about 2 GiB for the se
 the slack was in the platform: Argo CD, Kyverno, cert-manager, external-secrets and Traefik. Four of them had
 request equal to limit; with a lower request they are no longer the last to be evicted. Lowering their limits
 instead would have risked crashes at start-up.
+
+**Containers may signal their own processes again.** `host/apparmor/cri-containerd.apparmor.d` is containerd's
+profile with the two rules of the upstream fix (containerd PR #14487); the bootstrap loads it before k3s starts.
+AppArmor and Ubuntu's restriction stay on. The file goes when k3s ships a containerd with the fix
+(k3s-io/k3s#15079).
 
 **First measured run** (8 December 2026, VM with 8 GB, core only, before the node protection): passed. Every
 application was up after 15 minutes; load (5 min) at most 2.9, memory pressure at most 0.2 %, no swap, 3.9 GB
