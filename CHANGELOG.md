@@ -198,6 +198,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   instead of "Neuaufbau fertig". The count in the ntfy title keeps the last known total when the API server does
   not answer (it read "13 von 0 Apps" on an overloaded node). The verdict of the measurement still does not change
   the exit code.
+- **The Pi can be rebuilt from a branch without becoming a test machine.** `BRANCH=v2 scripts/rebuild.sh <ip>` no
+  longer makes the node ephemeral in the tailnet; only `TEST_LAN` or `TEST_BACKUP_ROOT` do that. The switch to v2.0
+  runs from `v2` before the merge into `main` ([docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md)).
 
 ### Removed
 

@@ -70,7 +70,7 @@ The three variables make it a test machine. `rebuild.sh` writes them to `/etc/lu
 | `BRANCH=v2` | the clone and every Argo CD application follow `v2` instead of `main`; without this, Argo CD would deploy what is on `main` |
 | `TEST_LAN` | UFW lets SSH and DNS in from the VM network instead of the home network; without it, the firewall would cut the laptop off |
 | `TEST_BACKUP_ROOT` | `restore.sh` reads the copy from this folder instead of the USB stick |
-| (always) | Tailscale logs in as an ephemeral node, which disappears once the VM is off |
+| `TEST_LAN` or `TEST_BACKUP_ROOT` | Tailscale logs in as an ephemeral node, which disappears once the VM is off |
 
 Without the OAuth client (`host/secrets/tailscale-oauth.yaml`) the bootstrap stops once for the Tailscale login link.
 
