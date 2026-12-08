@@ -5,6 +5,9 @@
 #   rebuild-run.sh              bootstrap.sh, warten bis alle Argo-Apps grün sind, ntfy
 #   rebuild-run.sh --restore    danach auch restore.sh latest, zweite Nachricht
 #
+# Nebenher misst der Dienst luna-measure den Knoten (rollout-measure.sh, ADR 0005);
+# die Auswertung steht am Ende in der Ausgabe und in der ntfy-Nachricht.
+#
 # Das Restore läuft nur mit --restore: Es löscht die Datenbanken und spielt den
 # Stand der letzten Nacht ein. Auf einem laufenden Pi wären die Daten seitdem weg.
 set -uo pipefail
@@ -48,11 +51,29 @@ apps_not_green() {
 start=$(date +%s)
 minutes() { echo $(( ($(date +%s) - start) / 60 )); }
 
+# ── Messung starten ──────────────────────────────────────────────────────────
+# Eigener Dienst, damit sie weiterläuft, wenn dieses Skript endet oder abbricht.
+# Scheitert der Start, läuft der Neuaufbau trotzdem.
+MEASURE="$REPO/host/scripts/rollout-measure.sh"
+systemctl stop luna-measure >/dev/null 2>&1
+systemctl reset-failed luna-measure >/dev/null 2>&1
+systemd-run --quiet --collect --unit=luna-measure \
+    --description="Luna: Messung beim Ausrollen" "$MEASURE" run \
+  || echo "    Messung nicht gestartet (luna-measure)"
+
+measure_report() {  # gibt die Auswertung aus, setzt $verdict für die ntfy-Nachricht
+  local out
+  log "Messung (rollout-measure.sh report)"
+  if out=$("$MEASURE" report 2>&1); then verdict='\nMessung: bestanden'; else verdict='\nMessung: NICHT bestanden (rollout-measure.sh report)'; fi
+  printf '%s\n' "$out"
+}
+
 # ── Bootstrap ────────────────────────────────────────────────────────────────
 if ! "$REPO/bootstrap.sh"; then
   # ntfy läuft dann womöglich noch gar nicht; der Laptop zeigt den Fehler ohnehin
   notify "Neuaufbau fehlgeschlagen" "x" "high" \
     "bootstrap.sh ist nach $(minutes) min abgebrochen.\nAusgabe: journalctl -u luna-bootstrap, neu starten: scripts/rebuild.sh <pi>" 1
+  measure_report
   exit 1
 fi
 
@@ -71,6 +92,7 @@ while :; do
   sleep 20
 done
 total=$(kubectl -n argocd get applications.argoproj.io --no-headers 2>/dev/null | wc -l | tr -d ' ')
+measure_report
 # Nachrichtentext mit \n; notify() gibt ihn mit printf %b aus
 if [ "$RESTORE" = 1 ]; then
   next='\nJetzt läuft das Restore; Apps, die nicht bereit werden, überspringt es.'
@@ -80,12 +102,12 @@ fi
 if [ -z "$bad" ]; then
   echo "    alle $total grün"
   notify "Neuaufbau: alles läuft" "white_check_mark" "default" \
-    "Nach $(minutes) min sind alle $total Argo-Apps grün.$next"
+    "Nach $(minutes) min sind alle $total Argo-Apps grün.$verdict$next"
 else
   n=$(echo "$bad" | wc -l | tr -d ' ')
   printf '    nach %s min noch nicht grün:\n%s\n' "$WAIT_APPS_MIN" "$bad"
   notify "Neuaufbau: $n von $total Apps nicht grün" "warning" "high" \
-    "Nach $(minutes) min noch offen:\n$bad$next"
+    "Nach $(minutes) min noch offen:\n$bad$verdict$next"
 fi
 
 [ "$RESTORE" = 1 ] || exit 0
