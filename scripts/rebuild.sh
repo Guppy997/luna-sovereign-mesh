@@ -12,7 +12,9 @@
 #   TEST_LAN=192.168.64.0/24          Netz der VM statt des Heimnetzes (UFW lässt SSH daraus zu)
 #   TEST_BACKUP_ROOT=/var/tmp/backup  Backup-Ordner auf der VM statt des USB-Sticks
 # Ist eines gesetzt, schreibt das Skript /etc/luna/site.local.env auf die Maschine
-# (config/site.env liest sie). Ohne alle drei wird die Datei entfernt: Der echte Pi hat sie nie.
+# (config/site.env liest sie). Ohne alle drei wird die Datei entfernt.
+# Mit TEST_LAN oder TEST_BACKUP_ROOT meldet sich die Maschine flüchtig im Tailnet an.
+# BRANCH allein ist auch für den echten Pi gedacht, solange v2 nicht in main ist.
 #
 # Nur selbst im eigenen Terminal ausführen, nie durch den KI-Assistenten: Hier wird
 # der Pi-Schlüssel entschlüsselt.
@@ -169,12 +171,19 @@ echo "    ok: $(as_aaron git -C "$clone" log -1 --format='%h %s')"
 EOF
 
 # ── Testmaschine ─────────────────────────────────────────────────────────────
+# Flüchtig im Tailnet (der Knoten verschwindet, wenn die Maschine aus ist) nur echte
+# Testmaschinen, erkennbar an TEST_LAN oder TEST_BACKUP_ROOT. Der Pi selbst läuft vor
+# dem Release auch auf einem Branch (BRANCH=v2) und muss im Tailnet bleiben.
 if [ "$BRANCH" != main ] || [ -n "$TEST_LAN" ] || [ -n "$TEST_BACKUP_ROOT" ]; then
-  log "Testmaschine: /etc/luna/site.local.env"
+  if [ -n "$TEST_LAN$TEST_BACKUP_ROOT" ]; then
+    log "Testmaschine: /etc/luna/site.local.env"
+  else
+    log "Branch $BRANCH statt main: /etc/luna/site.local.env"
+  fi
   {
-    echo "# Von scripts/rebuild.sh geschrieben, nur auf Testmaschinen (docs/vm-test.md)"
+    echo "# Von scripts/rebuild.sh geschrieben: Testmaschine (docs/vm-test.md) oder Branch vor dem Release"
     echo "ARGO_REVISION=$BRANCH"
-    echo "TAILSCALE_EPHEMERAL=true"
+    [ -z "$TEST_LAN$TEST_BACKUP_ROOT" ] || echo "TAILSCALE_EPHEMERAL=true"
     [ -z "$TEST_LAN" ] || echo "SITE_LAN=$TEST_LAN"
     [ -z "$TEST_BACKUP_ROOT" ] || echo "BACKUP_ROOT=$TEST_BACKUP_ROOT"
   } | on_pi 'install -d -m 0755 /etc/luna && cat > /etc/luna/site.local.env && chmod 0644 /etc/luna/site.local.env && sed "s/^/    /" /etc/luna/site.local.env'

@@ -17,6 +17,7 @@ The checklist for Phase 5 of the [v2.0 plan](v2-plan.md): the running v1 Pi is r
 3. **Clean up the tailnet:** remove the old machines in the Tailscale admin console ([disaster-recovery.md, step 2](disaster-recovery.md#2-clean-up-the-tailnet-first)). Without this the new nodes get a suffix and every address in the manifests is wrong.
 4. **Flash and boot (5.2):** Ubuntu 26.04 with the cloud-init file, compare the SSH host key with the one on the Pi's screen ([disaster-recovery.md, step 1](disaster-recovery.md#1-flash-the-system)).
 5. **Rebuild with one command** from the laptop, a touch when asked ([disaster-recovery.md, step 3](disaster-recovery.md#3-rebuild-from-the-laptop)). Wait until Argo CD shows every app `Synced`/`Healthy` (step 5).
+   As long as `v2` is not merged into `main` (6.3), the command is `BRANCH=v2 scripts/rebuild.sh <ip>`, without `TEST_LAN` and `TEST_BACKUP_ROOT`: the clone and Argo CD follow `v2`, and the Pi joins the tailnet for good (only test machines join as ephemeral nodes). The nightly repo sync skips with a notice until then. After the merge, run `scripts/rebuild.sh <ip>` once more without `BRANCH`; that moves the clone and Argo CD to `main` and is harmless on a running Pi.
 6. **Restore from `v2-migration`, not `latest`.** `latest` picks the newest dated folder, which is the last v1 backup and still encrypted to the old keys:
 
    ```bash

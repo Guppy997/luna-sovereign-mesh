@@ -470,7 +470,7 @@ appsets_on_revision() {
   for a in $(kubectl -n argocd get applicationsets -o name); do
     kubectl -n argocd get "$a" -o yaml | on_revision | kubectl replace -f - >/dev/null
   done
-  warn "Testmaschine: Argo CD folgt dem Branch $ARGO_REVISION statt main"
+  warn "Argo CD folgt dem Branch $ARGO_REVISION statt main (Testmaschine oder vor dem Release)"
 }
 
 # kubara v0.9 legt das Repo-Secret immer mit Benutzer, Passwort und
