@@ -8,6 +8,7 @@ The checklist for Phase 5 of the [v2.0 plan](v2-plan.md): the running v1 Pi is r
 - [ ] **Phase 4 is done:** the rebuild passed in the VM ([vm-test.md](vm-test.md)), including the MinIO check from [secrets.md](secrets.md#after-the-restore).
 - [ ] **On hand:** both YubiKeys, the paper recovery key, the laptop with the repository on `v2`, an Ethernet cable, a screen for the Pi.
 - [ ] **Time:** an evening. The services are down from step 2 until the restore is through.
+- [ ] **One attempt, not many.** Every fresh install asks Let's Encrypt for a new certificate for the Pi's tailnet name, and only five are issued per name in seven days. After that HTTPS over the tailnet hangs until the limit lifts ([vm-test.md, section 5](vm-test.md#5-check-phase-43)). If the rebuild stops, start `scripts/rebuild.sh` again on the same install instead of flashing again.
 
 ## The switch
 
