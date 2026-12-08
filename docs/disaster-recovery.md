@@ -42,7 +42,7 @@ Connect over Ethernet (the router hands out the address). On the first connectio
 
 ### 2. Clean up the tailnet first
 
-In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `luna-pwa`, `lern-pwa`, `fitness-pwa` and `ausrichtung`. Otherwise the new nodes get a suffix (`raspberrypi-1-1`), and the MagicDNS names used throughout the manifests, Pi-hole and the alert scripts no longer match.
+In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `lern-pwa`, `fitness-pwa` and `ausrichtung`. Otherwise the new nodes get a suffix (`raspberrypi-1-1`), and the MagicDNS names used throughout the manifests, Pi-hole and the alert scripts no longer match.
 
 #### Tailscale OAuth client for the Pi (once)
 
@@ -211,7 +211,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 | Cluster configuration | this repository, via Argo CD |
 | Cluster secrets | `clusters/dev/secrets/`, SOPS-encrypted to the SOPS key and the recovery key |
 | Argo CD itself | `kubara bootstrap` with `config.yaml` and `.env` (from `kubara-env-secret.yaml`) |
-| Images of luna-pwa, luna-adapter, MinIO, mc | `ghcr.io/guppy997` (private), pull secret via SOPS. MinIO no longer publishes images on Docker Hub. |
+| Images of the private apps | `ghcr.io/guppy997` (private), pull secret via SOPS. |
 | Other images | their public registries |
 | Host packages and configuration | `host/`, applied by `bootstrap.sh` |
 | Data | the USB stick, via `restore.sh` |

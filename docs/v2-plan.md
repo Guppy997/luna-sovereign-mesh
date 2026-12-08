@@ -159,8 +159,16 @@ The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1
 - [ ] 5.3 Check what the VM could not: backup stick, network
 - [ ] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna-admins`, OIDC clients for Grafana, Argo CD, AFFiNE and Beszel and their secrets ([security.md](security.md#pocket-id))
 - [ ] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md))
+- [ ] 5.6 OpenClaw through Signal: connect Signal to the OpenClaw gateway on the cloud VM, so the assistant is reachable without the Luna Dashboard. On the gateway, remove the v1 Pi's device and replace the old gateway token ([secrets.md](secrets.md#openclaw-cloud-vm))
 
 **Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.
+
+## Special task in v2.0: Luna PWA, new version
+
+The Luna Dashboard (luna-pwa and luna-adapter) is not part of the rebuild any more: it was removed from `v2` on 8 December 2026 because it is being reworked. Until the new version exists, OpenClaw is used through Signal (5.6).
+
+- [ ] L.1 Rework the Luna PWA in its own repository; decide what it still needs next to Signal
+- [ ] L.2 Bring it back into the cluster as its own app with its own tailnet node, new OpenClaw token and device key in SOPS, an entry on the Homepage and in the bootstrap's app list; measure its memory before it joins the rollout
 
 ## Phase 6: Close
 

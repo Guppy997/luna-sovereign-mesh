@@ -63,9 +63,9 @@ flowchart LR
   device["Laptop or phone<br/>in the tailnet"] -- "WireGuard" --> serve["tailscale serve<br/>HTTPS per port"]
   serve --> traefik["Traefik<br/>host-based routing"]
   traefik --> apps["Services in k3s"]
-  serve --> direct["Direct ports<br/>Luna Dashboard · ntfy · Home Assistant<br/>wall panel entry points"]
+  serve --> direct["Direct ports<br/>ntfy · Home Assistant<br/>wall panel entry points"]
   serve --> host["Pi-hole<br/>on the host"]
-  device -- "WireGuard" --> sidecar["Own tailnet node per app<br/>Lern-PWA · Fitness-PWA · Ausrichtung<br/>Luna PWA · Pocket ID"]
+  device -- "WireGuard" --> sidecar["Own tailnet node per app<br/>Lern-PWA · Fitness-PWA · Ausrichtung<br/>Pocket ID"]
 ```
 
 ### Components
@@ -99,7 +99,7 @@ Kubernetes Cluster (k3s, ARM64, Ubuntu 26.04 LTS)
 ├── Home Assistant     Smart home (host network)
 │
 └── AI Stack
-    ├── Luna Dashboard   Custom PWA frontend for OpenClaw
+    ├── Signal           Chat with OpenClaw (planned; the Luna PWA returns in a new version)
     └── OpenClaw         AI assistant backend (Oracle Cloud, via Tailscale)
 
 Host (outside Kubernetes, no Docker)
@@ -263,7 +263,6 @@ All services are reachable exclusively from inside the tailnet. Most sit behind 
 | Prometheus | `…:10001/prometheus` | Metrics & alerting |
 | Pi-hole | `https://…:10002/admin` | DNS + ad blocking, runs on the host |
 | ntfy | `https://…:10003` | Self-hosted push notifications, fed by Alertmanager |
-| Luna Dashboard | `https://…:10004` | AI assistant frontend (OpenClaw PWA) |
 | Plane | `https://…:10005` | Project management (Jira alternative) |
 | Vaultwarden | `https://…:10006` | Password manager (Bitwarden-compatible) |
 | Affine | `https://…:10007` | Knowledge base & docs (Notion alternative), login through Pocket ID |
@@ -275,7 +274,6 @@ All services are reachable exclusively from inside the tailnet. Most sit behind 
 | Lern-PWA | `https://lern-pwa.<tailnet>.ts.net` | Learning tracker, own tailnet node |
 | Fitness-PWA | `https://fitness-pwa.<tailnet>.ts.net` | Gym tracker, own tailnet node |
 | Ausrichtung | `https://ausrichtung.<tailnet>.ts.net` | Own tailnet node |
-| Luna PWA | `https://luna-pwa.<tailnet>.ts.net` | The Luna Dashboard under its own name, for the installed app |
 
 </details>
 

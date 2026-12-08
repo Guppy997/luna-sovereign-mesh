@@ -467,11 +467,11 @@ argocd_redis_secret() {
 PLATFORM_APPS="traefik cert-manager external-secrets kube-prometheus-stack kyverno kyverno-policies"
 STAGE_APPS=(
   "ntfy pocket-id vaultwarden argocd-oidc ai-access automation monitoring-alerts"
-  "homepage homeassistant lern-pwa fitness-pwa luna-pwa ausrichtung beszel"
+  "homepage homeassistant lern-pwa fitness-pwa ausrichtung beszel"
   "affine plane"   # Datenbanken; Apps, die hier nicht stehen, kommen auch in diese Stufe
 )
 # Eine Stufe wartet, solange ihre Apps noch grün werden. Ändert sich STAGE_STALL_MIN
-# Minuten lang nichts (z. B. luna-pwa mit Platzhaltern), gilt sie als stehen geblieben;
+# Minuten lang nichts (z. B. eine App mit Platzhalter-Secrets), gilt sie als stehen geblieben;
 # STAGE_MAX_MIN ist die Notbremse. Vor jeder neuen Stufe wartet CALM_MAX_MIN Minuten
 # auf einen ruhigen Knoten, damit die nächste Stufe nicht in eine Überlast startet.
 STAGE_STALL_MIN=${STAGE_STALL_MIN:-5}

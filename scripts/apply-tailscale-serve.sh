@@ -21,11 +21,11 @@ TRAEFIK=http://10.43.53.234:80 # gepinnte ClusterIP, siehe traefik/values.yaml
 
 # 10000 und 10011 (Lern- und Fitness-PWA) gibt es seit v2 nicht mehr: Die Apps
 # laufen im Cluster mit eigenem Tailscale-Knoten (<app>.<tailnet>.ts.net).
+# 10004 (Luna Dashboard) ist frei: luna-pwa kommt in v2.0 neu (docs/v2-plan.md).
 declare -A SERVE=(
   [10001]=$TRAEFIK               # Homepage / ArgoCD / Grafana / Prometheus / Alertmanager
   [10002]=http://127.0.0.1:8081  # Pi-hole (Host)
   [10003]=http://10.43.235.81:80 # ntfy (gepinnte ClusterIP)
-  [10004]=http://10.43.132.118:80 # Luna Dashboard (gepinnte ClusterIP)
   [10005]=$TRAEFIK               # Plane
   [10006]=$TRAEFIK               # Vaultwarden
   [10007]=$TRAEFIK               # Affine
