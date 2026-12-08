@@ -183,7 +183,18 @@ install_packages() {
   fi
   ok "beszel-agent $BESZEL_VERSION"
 
-  install -D -m 0644 "$HOST/k3s/config.yaml" /etc/rancher/k3s/config.yaml
+  # Konfiguration und Drop-in liegen vor der Installation da, k3s startet gleich damit.
+  # Auf einem laufenden Knoten greift eine Änderung erst nach einem Neustart von k3s
+  # (unten); die Pods laufen dabei weiter.
+  local k3s_changed=0 src dst
+  for src in k3s/config.yaml systemd/k3s.service.d/10-no-swap.conf; do
+    case "$src" in
+      k3s/*) dst=/etc/rancher/k3s/config.yaml ;;
+      *)     dst=/etc/systemd/system/k3s.service.d/10-no-swap.conf ;;
+    esac
+    cmp -s "$HOST/$src" "$dst" || k3s_changed=1
+    install -D -m 0644 "$HOST/$src" "$dst"
+  done
   if [ "$(k3s --version 2>/dev/null | awk 'NR==1{print $3}')" != "$K3S_VERSION" ]; then
     # Skript und Programm geprüft laden; das Skript lädt dann selbst nichts mehr nach.
     local k3s_tmp k3s_tag
@@ -196,6 +207,16 @@ install_packages() {
     install -m 0755 "$k3s_tmp/k3s" /usr/local/bin/k3s
     INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$k3s_tmp/install.sh" server
     rm -rf "$k3s_tmp"
+  elif [ "$k3s_changed" = 1 ]; then
+    systemctl daemon-reload
+    systemctl restart k3s
+    local i
+    for ((i = 0; i < 60; i++)); do
+      kubectl get --raw /readyz --request-timeout=5s >/dev/null 2>&1 && break
+      sleep 5
+    done
+    [ "$i" -lt 60 ] || die "k3s antwortet nach der neuen Konfiguration nicht (journalctl -u k3s)"
+    ok "k3s mit neuer Konfiguration neu gestartet"
   fi
   # Cluster-Admin nur als root (KUBECONFIG oben, k3s legt die Datei mit 0600 an).
   # aaron bekommt keinen Zugang; eine Kopie aus v1 wird entfernt.
@@ -581,6 +602,15 @@ rollout_apps() {
 setup_cluster() {
   log "Cluster: Secrets aus SOPS"
   kubectl wait --for=condition=Ready node --all --timeout=300s >/dev/null
+  # Greifen die Reserven aus host/k3s/config.yaml, ist weniger verteilbar als vorhanden
+  local cap alloc
+  cap=$(kubectl get node -o jsonpath='{.items[0].status.capacity.memory}')
+  alloc=$(kubectl get node -o jsonpath='{.items[0].status.allocatable.memory}')
+  if [ "$cap" = "$alloc" ]; then
+    warn "Knoten ohne Reserven: der ganze RAM ($cap) gilt als verteilbar (host/k3s/config.yaml)"
+  else
+    ok "Knoten: $(( ${alloc%Ki} / 1024 )) von $(( ${cap%Ki} / 1024 )) MiB für Pods verteilbar"
+  fi
   local f ns
   for f in "$SECRETS"/*.yaml; do
     [ "$(basename "$f")" = kubara-env-secret.yaml ] && continue   # nur Quelle für .env
