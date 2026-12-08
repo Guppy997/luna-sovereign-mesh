@@ -188,6 +188,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   describe v2.0: status "v2.0 built, rebuild test pending", Pocket ID, Home Assistant and the own apps in the
   cluster, the port map with the apps' own tailnet names, the security phases as v2.0 implements them, the single
   backup medium as a decision.
+- **A rebuild that is not green says so.** `host/scripts/rebuild-run.sh` ends with exit code 1 when applications
+  are still not `Synced`/`Healthy` after the waiting time, so `scripts/rebuild.sh` reports "mit Fehler beendet"
+  instead of "Neuaufbau fertig". The count in the ntfy title keeps the last known total when the API server does
+  not answer (it read "13 von 0 Apps" on an overloaded node). The verdict of the measurement still does not change
+  the exit code.
 
 ### Removed
 
