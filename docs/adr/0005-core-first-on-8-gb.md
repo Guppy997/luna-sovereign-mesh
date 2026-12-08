@@ -114,6 +114,15 @@ AppArmor and Ubuntu's restriction stay on. The file goes when k3s ships a contai
 application was up after 15 minutes; load (5 min) at most 2.9, memory pressure at most 0.2 %, no swap, 3.9 GB
 available at the end.
 
+**Measured runs with services added** (VM with 8 GB, fresh rebuild each time, all four limits held):
+
+| Date | Services | Load (5 min), highest | Memory pressure, highest | Available at the end | In use: k3s / pods |
+|---|---|---|---|---|---|
+| 8 December 2026 | core | 2.9 | 0.2 % | 3.9 GB | 1.9 GB / 1.2 GB |
+| 8 December 2026 | core, AFFiNE | 3.9 | 0.2 % | 3.5 GB | 2.1 GB / 1.5 GB |
+
+The run with AFFiNE also came back after a restart of k3s and after a reboot, with no signal denied.
+
 ## Consequences
 
 - Without the monitoring stack there are no Prometheus alerts, no Grafana and no central logs. Beszel shows the

@@ -77,6 +77,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   and 500 MiB for the system, the kubelet evicts pods below 500 MiB of available memory (before, never for
   memory), and k3s itself is kept out of swap. About 4.7 GiB of 8 GB are left for pods; what does not fit stays
   `Pending`. `bootstrap.sh` restarts k3s when its configuration changes and reports the allocatable memory.
+- **AFFiNE and Home Assistant are switched on again** in `clusters/dev/apps.enabled`, each as its own stage. Core
+  plus AFFiNE passed the measured rebuild in the VM, a restart of k3s and a reboot. AFFiNE's requests follow the
+  measurement (app 384 MiB, Postgres 144 MiB, Redis 24 MiB).
 - **Memory requests follow measurements ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).** Argo CD, Kyverno,
   cert-manager, external-secrets and Traefik request what they were measured to use plus about 30 %, with
   unchanged limits; the core now requests about 2.6 GiB instead of 3.6 GiB. ntfy, Vaultwarden, Homepage,

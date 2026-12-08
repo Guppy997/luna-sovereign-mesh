@@ -6,8 +6,8 @@
 ntfy pocket-id vaultwarden argocd-oidc ai-access automation
 homepage lern-pwa fitness-pwa ausrichtung beszel
 affine
+homeassistant
 
 # Noch nicht aktiv, einzeln zuschalten und messen (je eine eigene Zeile):
-# homeassistant
 # plane
 # monitoring-alerts   # braucht kube-prometheus-stack: enabled in config.yaml
