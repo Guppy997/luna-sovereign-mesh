@@ -1,10 +1,11 @@
+# Requests: gemessener Verbrauch (v1 und VM) plus etwa 30 % (ADR 0005). Limits lassen Platz für Startspitzen.
 ---
 letsencrypt: true
 cert-manager:
   resources:
     requests:
       cpu: 10m
-      memory: 100Mi
+      memory: 64Mi
     limits:
       memory: 100Mi
   prometheus:
@@ -18,7 +19,7 @@ cert-manager:
     resources:
       requests:
         cpu: 10m
-        memory: 100Mi
+        memory: 32Mi
       limits:
         memory: 100Mi
   cainjector:
@@ -27,7 +28,7 @@ cert-manager:
         cpu: 10m
         memory: 150Mi
       limits:
-        memory: 150Mi
+        memory: 192Mi
   startupapicheck:
     resources:
       requests:

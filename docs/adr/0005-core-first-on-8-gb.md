@@ -88,6 +88,13 @@ This leaves about 4.7 GiB for pods on 8 GB. A pod whose request does not fit sta
 the node over, so the requests have to be honest: the core requested 3.6 GiB in the first measured run and used
 1.3 GB.
 
+**Requests follow measurements.** A request is the higher of two measured values (v1 after three weeks, the VM
+with the core) plus about 30 %; limits stay where they were, so a start-up peak still has room. That brings the
+core from 3.6 GiB to about 2.6 GiB of requests and leaves about 2 GiB for the services that join later. Most of
+the slack was in the platform: Argo CD, Kyverno, cert-manager, external-secrets and Traefik. Four of them had
+request equal to limit; with a lower request they are no longer the last to be evicted. Lowering their limits
+instead would have risked crashes at start-up.
+
 **First measured run** (8 December 2026, VM with 8 GB, core only, before the node protection): passed. Every
 application was up after 15 minutes; load (5 min) at most 2.9, memory pressure at most 0.2 %, no swap, 3.9 GB
 available at the end.
@@ -106,8 +113,8 @@ available at the end.
   checks it against fixed limits (no silent API server, load at most 2 × cores, memory pressure at most 5 %, at
   least 1.5 GB available at the end). A change counts when these numbers say so
   ([docs/vm-test.md](../vm-test.md)).
-- Still to do, each as its own step: set requests to measured values, and let pods use the swap
-  (`LimitedSwap`); until then the zram swap is hardly used.
+- Still to do: let pods use the swap (`LimitedSwap`); until then the zram swap is hardly used. The requests of
+  AFFiNE, Home Assistant and Plane are checked when each is switched on.
 
 ## Alternatives considered
 

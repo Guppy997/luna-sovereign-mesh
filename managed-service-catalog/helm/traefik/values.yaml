@@ -1,8 +1,9 @@
+# Requests: gemessener Verbrauch (v1 und VM) plus etwa 30 % (ADR 0005). Limits lassen Platz für Startspitzen.
 ---
 traefik:
   resources:
     requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 64Mi
     limits:
       memory: 256Mi

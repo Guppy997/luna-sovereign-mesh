@@ -1,3 +1,4 @@
+# Requests: gemessener Verbrauch (v1 und VM) plus etwa 30 % (ADR 0005). Limits lassen Platz für Startspitzen.
 ---
 namespace: {}
 external-secrets:
@@ -7,7 +8,7 @@ external-secrets:
     resources:
       requests:
         cpu: 10m
-        memory: 150Mi
+        memory: 96Mi
       limits:
         memory: 150Mi
   webhook:
@@ -15,7 +16,7 @@ external-secrets:
     resources:
       requests:
         cpu: 10m
-        memory: 100Mi
+        memory: 48Mi
       limits:
         memory: 100Mi
   serviceMonitor:
@@ -23,6 +24,6 @@ external-secrets:
   resources:
     requests:
       cpu: 10m
-      memory: 100Mi
+      memory: 96Mi
     limits:
       memory: 100Mi
