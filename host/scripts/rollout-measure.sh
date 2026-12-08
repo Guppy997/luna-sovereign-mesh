@@ -89,8 +89,8 @@ report() {
       n++
       if (n == 1) { t0 = $1; h0 = $2 }
       t1 = $1; h1 = $2
-      if ($4 + 0 > max_load) { max_load = $4 + 0; at_load = $2 }
-      if ($5 + 0 > max_psi)  { max_psi = $5 + 0;  at_psi = $2 }
+      if (n == 1 || $4 + 0 > max_load) { max_load = $4 + 0; at_load = $2 }
+      if (n == 1 || $5 + 0 > max_psi)  { max_psi = $5 + 0;  at_psi = $2 }
       if ($6 + 0 > max_cpu)  { max_cpu = $6 + 0 }
       if ($8 + 0 > max_swap) { max_swap = $8 + 0 }
       if (min_avail == "" || $7 + 0 < min_avail) { min_avail = $7 + 0; at_avail = $2 }
