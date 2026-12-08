@@ -25,9 +25,10 @@ leaves an estimated 1 GB. A first start needs more than the steady state: images
 created, migrations run, Argo CD compares everything for the first time. v1 never had to do that: it grew over
 months and never started everything cold.
 
-**The node does not protect itself.** The k3s configuration reserves nothing for the system or for k3s, and the
-kubelet evicts only below 100 MiB of free memory. The apps request 2.4 GiB in total but may use 8.4 GiB, so the
-scheduler packs everything onto the node.
+**The node does not protect itself.** The k3s configuration reserves nothing for the system or for k3s: all of
+the memory counts as allocatable. The kubelet does not evict pods for memory at all, because k3s sets its
+eviction thresholds for the disk only, and that drops the default for memory. The apps request 2.4 GiB in total
+but may use 8.4 GiB, so the scheduler packs everything onto the node.
 
 **Swap hits the wrong process.** Pods do not swap (the kubelet's default, `NoSwap`), so the zram swap is only
 used by what runs outside of pods: mainly k3s itself. Under pressure the kernel swaps out the control plane
@@ -74,6 +75,23 @@ What is on is written in Git, in two places:
 Switching a service on is a change in Git and `./bootstrap.sh cluster` on the Pi. The rebuild stays one command
 (ADR 0003); it builds what Git says is on.
 
+**The node protects itself**, with three settings in `host/k3s/config.yaml` and one drop-in for the k3s service:
+
+| Setting | Value | Why |
+|---|---|---|
+| `kube-reserved` | 2200 MiB | k3s itself; measured 2.0 GB in the VM with the core, 2.1 GB on v1 |
+| `system-reserved` | 500 MiB | the rest of the host; measured 0.2 GB, with room for Tailscale, Pi-hole and Unbound |
+| `eviction-hard` | below 500 MiB available | the kubelet evicts pods before k3s runs short; the thresholds for the disk stay as k3s sets them |
+| `MemorySwapMax=0` for `k3s.service` | | k3s is never swapped out; its memory is reserved instead |
+
+This leaves about 4.7 GiB for pods on 8 GB. A pod whose request does not fit stays `Pending` instead of tipping
+the node over, so the requests have to be honest: the core requested 3.6 GiB in the first measured run and used
+1.3 GB.
+
+**First measured run** (8 December 2026, VM with 8 GB, core only, before the node protection): passed. Every
+application was up after 15 minutes; load (5 min) at most 2.9, memory pressure at most 0.2 %, no swap, 3.9 GB
+available at the end.
+
 ## Consequences
 
 - Without the monitoring stack there are no Prometheus alerts, no Grafana and no central logs. Beszel shows the
@@ -88,8 +106,8 @@ Switching a service on is a change in Git and `./bootstrap.sh cluster` on the Pi
   checks it against fixed limits (no silent API server, load at most 2 × cores, memory pressure at most 5 %, at
   least 1.5 GB available at the end). A change counts when these numbers say so
   ([docs/vm-test.md](../vm-test.md)).
-- Still to do, each as its own step: protect the node (reserves, eviction threshold, keep k3s out of swap, swap
-  for pods) and set requests to measured values.
+- Still to do, each as its own step: set requests to measured values, and let pods use the swap
+  (`LimitedSwap`); until then the zram swap is hardly used.
 
 ## Alternatives considered
 

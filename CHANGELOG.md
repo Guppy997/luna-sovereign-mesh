@@ -73,6 +73,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   monitoring stack are switched on later, one by one and measured. Two VM runs had tipped over: v1 has 1.5 GB
   free in steady state, the node reserves nothing for k3s, and swap only reaches k3s itself. `bootstrap.sh` now
   copies the platform switches from `config.yaml` to Argo CD's cluster labels on every run.
+- **The node protects itself ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).** k3s reserves 2200 MiB for itself
+  and 500 MiB for the system, the kubelet evicts pods below 500 MiB of available memory (before, never for
+  memory), and k3s itself is kept out of swap. About 4.7 GiB of 8 GB are left for pods; what does not fit stays
+  `Pending`. `bootstrap.sh` restarts k3s when its configuration changes and reports the allocatable memory.
 - **Rollout stages wait for progress and for a calm node.** A stage no longer waits a fixed 15 minutes: it waits
   as long as its apps still turn healthy, and goes on after 5 minutes without progress (`STAGE_STALL_MIN`) or
   30 minutes at most (`STAGE_MAX_MIN`). Before each stage the bootstrap waits until the node has room again: load
