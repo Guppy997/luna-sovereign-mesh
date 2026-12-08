@@ -461,15 +461,27 @@ argocd_redis_secret() {
 }
 
 # Rollout in Stufen: Alles auf einmal (Images, Datenbanken, Speicher) bringt einen
-# Pi mit 8 GB an die Grenze, im VM-Test Last über 30 und kaum RAM frei. Erst die
-# Plattform aus kubaras ApplicationSet, dann die eigenen Apps in drei Gruppen.
-# Kyverno steht vorn: Seine Regeln prüfen Pods nur beim Anlegen.
-PLATFORM_APPS="traefik cert-manager external-secrets kube-prometheus-stack kyverno kyverno-policies"
-STAGE_APPS=(
-  "ntfy pocket-id vaultwarden argocd-oidc ai-access automation monitoring-alerts"
-  "homepage homeassistant lern-pwa fitness-pwa ausrichtung beszel"
-  "affine plane"   # Datenbanken; Apps, die hier nicht stehen, kommen auch in diese Stufe
-)
+# Pi mit 8 GB an die Grenze. Erst die Plattform aus kubaras ApplicationSet, dann die
+# eigenen Apps Zeile für Zeile aus clusters/dev/apps.enabled (ADR 0005: Kern zuerst).
+# Kyverno gehört zur Plattform: Seine Regeln prüfen Pods nur beim Anlegen.
+APPS_FILE="$REPO/clusters/dev/apps.enabled"
+
+# Plattform-Dienste mit dem Status $1 (enabled|disabled) aus kubaras config.yaml
+platform_services() {
+  yq -r ".clusters[0].services | to_entries[] | select(.value.status == \"$1\") | .key" "$REPO/config.yaml"
+}
+
+# Die Schalter aus config.yaml als Label ans Cluster-Secret: Danach richtet sich das
+# ApplicationSet. kubara setzt die Labels nur beim ersten Lauf, und homer-dashboard
+# in v0.9 unabhängig von config.yaml (docs/operations.md).
+sync_platform_labels() {
+  local s labels=()
+  for s in $(platform_services enabled); do labels+=("$s=enabled"); done
+  for s in $(platform_services disabled); do labels+=("$s=disabled"); done
+  kubectl -n argocd label secret cluster-kubernetes.default.svc "${labels[@]}" --overwrite >/dev/null
+  ok "Plattform-Dienste nach config.yaml: $(platform_services enabled | grep -vx argocd | xargs)"
+}
+
 # Eine Stufe wartet, solange ihre Apps noch grün werden. Ändert sich STAGE_STALL_MIN
 # Minuten lang nichts (z. B. eine App mit Platzhalter-Secrets), gilt sie als stehen geblieben;
 # STAGE_MAX_MIN ist die Notbremse. Vor jeder neuen Stufe wartet CALM_MAX_MIN Minuten
@@ -538,27 +550,32 @@ apply_app() {  # $1=Name ohne Präfix
 }
 
 rollout_apps() {
-  local f a i last placed=" "
+  local f a i n line off=() listed=" "
+  local stages=()
+  [ -f "$APPS_FILE" ] || die "$APPS_FILE fehlt"
+  mapfile -t stages < <(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$APPS_FILE" | grep -v '^[[:space:]]*$')
   log "Plattform (kubara)"
   appsets_on_revision
-  # shellcheck disable=SC2086  # Liste wird gewollt in Wörter zerlegt
-  wait_healthy $PLATFORM_APPS
-  for i in "${!STAGE_APPS[@]}"; do placed+="${STAGE_APPS[$i]} "; done
-  last=$(( ${#STAGE_APPS[@]} - 1 ))
-  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
-    a=$(basename "$f" -application.yaml)
-    [[ $placed == *" $a "* ]] || STAGE_APPS[last]+=" $a"
-  done
-  for i in "${!STAGE_APPS[@]}"; do
-    log "Applications, Stufe $((i + 1)) von ${#STAGE_APPS[@]}"
+  # shellcheck disable=SC2046  # Liste wird gewollt in Wörter zerlegt
+  wait_healthy $(platform_services enabled | grep -vx argocd)
+  n=${#stages[@]}
+  for i in "${!stages[@]}"; do
+    line=${stages[$i]}
+    listed+="$line "
+    log "Applications, Stufe $((i + 1)) von $n"
     wait_calm
     local applied=()
-    for a in ${STAGE_APPS[$i]}; do
+    for a in $line; do
       if [ -f "$REPO/clusters/dev/apps/$a-application.yaml" ]; then apply_app "$a"; ok "$a"; applied+=("$a")
       else warn "$a: keine Application in clusters/dev/apps"; fi
     done
     [ ${#applied[@]} -eq 0 ] || wait_healthy "${applied[@]}"
   done
+  for f in "$REPO"/clusters/dev/apps/*-application.yaml; do
+    a=$(basename "$f" -application.yaml)
+    [[ $listed == *" $a "* ]] || off+=("$a")
+  done
+  [ ${#off[@]} -eq 0 ] || ok "nicht aktiv (clusters/dev/apps.enabled): ${off[*]}"
 }
 
 setup_cluster() {
@@ -585,9 +602,7 @@ setup_cluster() {
   fi
   argocd_redis_secret
   anonymous_repo_access
-  # kubara v0.9 setzt das Label unabhängig von config.yaml (docs/operations.md)
-  kubectl -n argocd label secret cluster-kubernetes.default.svc homer-dashboard=disabled --overwrite >/dev/null
-  ok "homer-dashboard-Label"
+  sync_platform_labels
 
   rollout_apps
 

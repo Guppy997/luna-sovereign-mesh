@@ -92,17 +92,17 @@ namespace:
     stage: "dev"
 inClusterName: luna-sovereign-mesh
 inClusterSecretLabels:
-## Hub labels
+## Hub labels (Quelle ist config.yaml; bootstrap.sh setzt sie danach am Cluster-Secret)
   argocd: "disabled"
   cert-manager: "enabled"
   external-dns: "disabled"
   external-secrets: "enabled"
   homer-dashboard: "enabled"
-  kube-prometheus-stack: "enabled"
+  kube-prometheus-stack: "disabled"
   kyverno: "enabled"
   kyverno-policies: "enabled"
-  kyverno-policy-reporter: "enabled"
-  loki: "enabled"
+  kyverno-policy-reporter: "disabled"
+  loki: "disabled"
   longhorn: "disabled"
   metallb: "disabled"
   metrics-server: "disabled"

@@ -40,16 +40,18 @@ clusters:
         status: enabled
       homer-dashboard:
         status: disabled
+      # Monitoring (Prometheus, Grafana, Loki, Alloy, Policy Reporter) ist vorerst aus:
+      # ADR 0005, Kern zuerst auf 8 GB. Zuschalten: enabled, dann ./bootstrap.sh cluster
       kube-prometheus-stack:
-        status: enabled
+        status: disabled
       kyverno:
         status: enabled
       kyverno-policies:
         status: enabled
       kyverno-policy-reporter:
-        status: enabled
+        status: disabled
       loki:
-        status: enabled
+        status: disabled
       longhorn:
         status: disabled
       metallb:

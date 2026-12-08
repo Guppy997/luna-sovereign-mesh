@@ -62,6 +62,13 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Changed
 
+- **Core first on the 8 GB Pi ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).** The rebuild rolls out the
+  platform without the monitoring stack (kube-prometheus-stack, Loki and the Policy Reporter are `disabled` in
+  `config.yaml`) and only the apps listed in the new `clusters/dev/apps.enabled`, one stage per line: ntfy,
+  Pocket ID, Vaultwarden, the PWAs, Homepage, Beszel and the small helpers. AFFiNE, Home Assistant, Plane and the
+  monitoring stack are switched on later, one by one and measured. Two VM runs had tipped over: v1 has 1.5 GB
+  free in steady state, the node reserves nothing for k3s, and swap only reaches k3s itself. `bootstrap.sh` now
+  copies the platform switches from `config.yaml` to Argo CD's cluster labels on every run.
 - **Rollout stages wait for progress and for a calm node.** A stage no longer waits a fixed 15 minutes: it waits
   as long as its apps still turn healthy, and goes on after 5 minutes without progress (`STAGE_STALL_MIN`) or
   30 minutes at most (`STAGE_MAX_MIN`). Before each stage the bootstrap waits until the node has room again: load
