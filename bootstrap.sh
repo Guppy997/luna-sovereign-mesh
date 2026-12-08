@@ -183,6 +183,17 @@ install_packages() {
   fi
   ok "beszel-agent $BESZEL_VERSION"
 
+  # AppArmor-Profil für die Container, bevor k3s startet: containerd lädt sein eigenes
+  # nur, wenn unter dem Namen noch keines geladen ist. Seines verbietet auf Ubuntu 26.04
+  # Signale zwischen den Prozessen eines Containers (host/apparmor/, ADR 0005). Beim
+  # Booten lädt apparmor.service die Datei, vor k3s. Laufende Container übernehmen
+  # ein ersetztes Profil sofort.
+  local aa=cri-containerd.apparmor.d
+  install -D -m 0644 "$HOST/apparmor/$aa" "/etc/apparmor.d/$aa"
+  apparmor_parser -r "/etc/apparmor.d/$aa" || die "AppArmor-Profil $aa lässt sich nicht laden"
+  grep -q "^$aa " /sys/kernel/security/apparmor/profiles || die "AppArmor-Profil $aa ist nicht geladen"
+  ok "AppArmor: Container dürfen sich Signale schicken ($aa)"
+
   # Konfiguration und Drop-in liegen vor der Installation da, k3s startet gleich damit.
   # Auf einem laufenden Knoten greift eine Änderung erst nach einem Neustart von k3s
   # (unten); die Pods laufen dabei weiter.

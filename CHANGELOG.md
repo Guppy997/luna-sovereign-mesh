@@ -100,6 +100,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   pull it. MinIO and the `minio-init` job now use `cgr.dev/chainguard/minio` and `minio-client`, pinned by digest
   because Chainguard publishes only `latest` for free. The job needs no shell: `mc` reaches MinIO through
   `MC_HOST_local`.
+- **Containers can signal their own processes on Ubuntu 26.04.** The AppArmor profile that k3s's containerd
+  (v2.3.7) loads for every container denies signals between the processes of a container there: Postgres stood
+  still for five minutes at a time and never became ready, Go programs lost their `SIGURG`.
+  `host/apparmor/cri-containerd.apparmor.d` is that profile plus the two rules of the upstream fix; the bootstrap
+  loads it before k3s starts ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).
 - **Postgres for AFFiNE and Plane gets a startup probe** (up to 10 minutes). In the VM test the liveness probe
   killed both databases while they were still starting under load (exit 137), 88 times in six hours.
 - **The bootstrap sets up zram swap** (4 GB, zstd, `vm.page-cluster=0`), as on the v1 Pi since the
