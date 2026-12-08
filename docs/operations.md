@@ -2,6 +2,23 @@
 
 Things that are not obvious from the manifests and have each cost time at least once.
 
+## Which services are on is written in two files
+
+[ADR 0005](adr/0005-core-first-on-8-gb.md): the Pi has 8 GB, so the rebuild starts with the core and heavy
+services join one by one.
+
+- **Platform services** (Traefik, cert-manager, Kyverno, the monitoring stack and so on): `status` in
+  `config.yaml`. `bootstrap.sh` copies the status to the labels of the secret `cluster-kubernetes.default.svc`
+  in `argocd`, which the ApplicationSet follows. This also covers kubara v0.9 setting `homer-dashboard=enabled`
+  regardless of `config.yaml`.
+- **Own apps:** `clusters/dev/apps.enabled`, one rollout stage per line. Apps that have an Application file but
+  no line are named by the bootstrap as "nicht aktiv" and left alone.
+
+To switch a service on: change the file, merge, then on the Pi `git pull && ./bootstrap.sh cluster`. Check the
+memory budget in the ADR first, and measure afterwards. Switching a platform service off makes the ApplicationSet
+drop its Application (not tested what happens to its volumes: back up first); a line taken out of
+`apps.enabled` removes nothing, delete the Application by hand.
+
 ## Application manifests are applied by hand
 
 The `clusters/dev/apps/*-application.yaml` files are not synced by an app-of-apps. A change to one of

@@ -99,7 +99,7 @@ scripts/rebuild.sh <ip> --restore        # without --restore: rebuild only, data
 2. waits until cloud-init has finished (its package upgrade holds the apt lock);
 3. decrypts `keys/pi-identity.yubikeys.age` with a YubiKey (touch; YubiKey 1 asks for its PIN first), checks it against `keys/recipients/pi.txt` and writes it over SSH to `/root/.config/sops/age/keys.txt`. It never lands in a file on the laptop. If the Pi already has it, this step is skipped;
 4. clones this repository as `aaron` to `/home/aaron/luna-sovereign-mesh`;
-5. starts [`host/scripts/rebuild-run.sh`](../host/scripts/rebuild-run.sh) as its own service (`luna-bootstrap`) and shows its output live: `bootstrap.sh`, which rolls the apps out in stages (platform first, then three groups of own apps with the databases last, each stage waiting as long as its apps still come up, going on after 5 minutes without progress or 30 minutes at most, and starting only once the node has room again: load below twice the cores and memory pressure below 5 %, waiting at most 15 minutes; so the 8 GB Pi is not flooded at once), then it waits until every Argo CD application is green (at most 20 minutes) and sends a push notification over ntfy, saying either that all apps are up or which are not. With `--restore` it then runs `restore.sh latest` (step 6) and sends a second notification: data restored, or which parts were skipped and the command to repeat them. If the connection drops, everything keeps running; `scripts/rebuild.sh <ip> --follow` attaches again. Running the script again after a failure starts the bootstrap anew; every step of it is idempotent.
+5. starts [`host/scripts/rebuild-run.sh`](../host/scripts/rebuild-run.sh) as its own service (`luna-bootstrap`) and shows its output live: `bootstrap.sh`, which rolls the apps out in stages (platform first, then the own apps stage by stage as listed in `clusters/dev/apps.enabled`, each stage waiting as long as its apps still come up, going on after 5 minutes without progress or 30 minutes at most, and starting only once the node has room again: load below twice the cores and memory pressure below 5 %, waiting at most 15 minutes; so the 8 GB Pi is not flooded at once), then it waits until every Argo CD application is green (at most 20 minutes) and sends a push notification over ntfy, saying either that all apps are up or which are not. With `--restore` it then runs `restore.sh latest` (step 6) and sends a second notification: data restored, or which parts were skipped and the command to repeat them. If the connection drops, everything keeps running; `scripts/rebuild.sh <ip> --follow` attaches again. Running the script again after a failure starts the bootstrap anew; every step of it is idempotent.
 
 Use `--restore` only on a fresh Pi. The restore drops the databases and loads last night's backup, so on a running Pi everything written since then would be lost. Without it, running `rebuild.sh` again on a running Pi is harmless.
 
@@ -147,8 +147,8 @@ It runs as root only and unattended; only without the Tailscale OAuth client (st
 - **Cluster:**
   - all secrets from `clusters/dev/secrets/` via `sops -d | kubectl apply`;
   - Argo CD via `kubara bootstrap`, with `.env` generated from the encrypted `kubara-env-secret.yaml`;
-  - the `homer-dashboard` label fix;
-  - every `clusters/dev/apps/*-application.yaml`;
+  - the platform switches from `config.yaml` as labels on Argo CD's cluster secret;
+  - the Applications listed in `clusters/dev/apps.enabled` ([ADR 0005](adr/0005-core-first-on-8-gb.md): the core first; AFFiNE, Home Assistant, Plane and the monitoring stack are switched on later, one by one);
   - the `tailscale serve` port map;
   - the account `claude` for the AI assistant (read-only).
 - **Last:** sudo only with a YubiKey plugged into the Pi.
