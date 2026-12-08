@@ -152,6 +152,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 
 ### Removed
 
+- **Luna Dashboard (luna-pwa, luna-adapter)** from the rollout: its application, manifests, SOPS file, Homepage
+  entry and the `tailscale serve` port 10004. It is being reworked and returns in a new version as a special task
+  in v2.0 ([v2 plan](docs/v2-plan.md)); until then OpenClaw is reached through Signal (plan step 5.6). In the VM
+  test it only crash-looped, because its OpenClaw values stay placeholders until the switch.
 - **Docker on the host:** `bootstrap.sh` neither installs Docker nor starts Compose apps. `pi-autodeploy`, the
   Renovate container, `check-ts-key-expiry.sh`, `host/apps*` and the user crontab are gone. The new
   `host/scripts/repo-sync.sh` only keeps the repository clone on the Pi current; boot and weekly report check pods

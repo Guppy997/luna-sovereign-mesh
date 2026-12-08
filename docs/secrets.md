@@ -57,13 +57,11 @@ The database passwords must be the same in both fields of their file: `database-
 | `external-secrets-docker-config.yaml` | `pull-secret` | see above | GitHub → Settings → Developer settings → Personal access tokens (classic): scope `read:packages` only, no expiry or a long one |
 | `external-secrets-tailscale-pwa-oauth.yaml` | `client-secret` | the app sidecars register their Tailscale nodes | Tailscale OAuth client, scope `auth_keys`, tag `tag:pwa-sidecar` (Phase 3.4) |
 | `external-secrets-homeassistant-kiserver-ssh.yaml` | (SSH key) | Home Assistant switches the AI server off | new `ed25519` key pair, the public key on the AI server (Phase 3.4) |
-| `luna-pwa-luna-adapter-secrets.yaml` | `gateway-token` | Luna Dashboard talks to the OpenClaw gateway | the gateway token configured on the OpenClaw cloud VM |
-| | `device-ed25519.pem` | the adapter's device identity at the OpenClaw gateway | `openssl genpkey -algorithm ed25519`, then paired with the gateway |
 | `external-secrets-homeassistant-token.yaml` | `token` | Homepage widget and the Jarvis control page read Home Assistant | Home Assistant → your profile → Security → long-lived access token |
 | `homepage-beszel-homepage-credentials.yaml` | `username`, `password` | Homepage's Beszel widget | a Beszel user for the widget, created in Beszel |
 | `external-secrets-grafana-oidc.yaml`, `external-secrets-argocd-oidc.yaml` | client secret | login through Pocket ID | the OIDC clients in Pocket ID (Phase 5.4, [security.md](security.md#pocket-id)) |
 
-Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet. The OpenClaw values also wait for the switch: changing the token on the OpenClaw VM earlier would cut off the running v1 Pi, so the VM test runs without the Luna Dashboard.
+Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet.
 
 ### Registry login (`pull-secret`, `DOCKERCONFIG_BASE64`)
 
@@ -79,7 +77,7 @@ Then set both fields as under "Entering a value": `printf '%s' "$VALUE" | jq -Rs
 
 ### OpenClaw (cloud VM)
 
-`gateway-token` and the device key must match what the OpenClaw gateway on the Oracle Cloud VM knows. Change them there too, in the same step; otherwise Luna Dashboard talks to the gateway with a token or device it no longer accepts. Remove the old device from the gateway once the new one is paired.
+The Pi holds no OpenClaw secrets in v2.0 for now: the Luna Dashboard (luna-pwa with its adapter) was removed from the rollout and returns in a new version ([v2 plan](v2-plan.md#special-task-in-v20-luna-pwa-new-version)); until then OpenClaw is reached through Signal. When the v1 Pi is switched off, remove its device from the OpenClaw gateway on the Oracle Cloud VM and replace the gateway token there. The new Luna PWA gets its own token and device key then.
 
 ## New tokens (Phase 3.4)
 
@@ -136,7 +134,7 @@ The v1 Pi keeps running until the switch (Phase 5) and still uses the old creden
 | GitHub token with repository access (`ARGOCD_GIT_PAT_OR_PASSWORD`) | Argo CD reading the repository | 6.1 |
 | old registry token | image pulls | 6.1 |
 | old Tailscale OAuth client and auth keys | the app sidecars, the Pi's login | 6.1 |
-| old OpenClaw gateway token and device | Luna Dashboard | when the OpenClaw VM gets the new ones |
+| old OpenClaw gateway token and device | Luna Dashboard on the v1 Pi | at the switch, when the v1 Pi is off |
 | old SSH key on the AI server | Home Assistant v1 switching it off | 5.5 |
 
 Revoking earlier would break the running Pi: Argo CD would stop syncing, and pods that restart could not pull their images.
