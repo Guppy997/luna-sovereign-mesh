@@ -26,6 +26,12 @@ mb() {  # $1=Datei mit Bytes → MiB, 0 wenn sie fehlt
   echo $(( ${v:-0} / 1048576 ))
 }
 
+stat_mb() {  # $1=cgroup $2=anon|file → MiB aus memory.stat, 0 wenn sie fehlt
+  local v
+  v=$(awk -v k="$2" '$1 == k { print int($2 / 1048576) }' "$CG/$1/memory.stat" 2>/dev/null) || true
+  echo "${v:-0}"
+}
+
 psi() {  # $1=memory|cpu $2=full|some → avg60, 0 ohne PSI
   local v
   v=$(awk -v k="$2" '$1 == k { sub("avg60=", "", $3); print $3 }' "/proc/pressure/$1" 2>/dev/null) || true
@@ -53,24 +59,27 @@ apps() {
 }
 
 sample() {
-  local load1 load5 avail swap k3s k3s_swap pods sys api a_ok a_all
+  local load1 load5 avail swap k3s k3s_swap pods sys k3s_file pods_file api a_ok a_all
   read -r load1 load5 _ < /proc/loadavg
   avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
   swap=$(awk '/^SwapTotal:/ { t = $2 } /^SwapFree:/ { f = $2 } END { print int((t - f) / 1024) }' /proc/meminfo)
-  k3s=$(mb $CG/system.slice/k3s.service/memory.current)
+  # anon = belegter Speicher ohne Dateicache; memory.current zählte den Cache mit
+  k3s=$(stat_mb system.slice/k3s.service anon)
   k3s_swap=$(mb $CG/system.slice/k3s.service/memory.swap.current)
-  pods=$(mb $CG/kubepods.slice/memory.current)
-  sys=$(( $(mb $CG/system.slice/memory.current) - k3s ))
+  pods=$(stat_mb kubepods.slice anon)
+  sys=$(( $(stat_mb system.slice anon) - k3s ))
+  k3s_file=$(stat_mb system.slice/k3s.service file)
+  pods_file=$(stat_mb kubepods.slice file)
   api=$(api_ms)
   if [ "$api" -ge 0 ]; then read -r a_ok a_all <<<"$(apps)"; else a_ok=-1; a_all=-1; fi
-  echo "$(date +%s),$(date +%H:%M),$load1,$load5,$(psi memory full),$(psi cpu some),$avail,$swap,$k3s,$k3s_swap,$pods,$sys,$api,${a_ok:--1},${a_all:--1}"
+  echo "$(date +%s),$(date +%H:%M),$load1,$load5,$(psi memory full),$(psi cpu some),$avail,$swap,$k3s,$k3s_swap,$pods,$sys,$api,${a_ok:--1},${a_all:--1},$k3s_file,$pods_file"
 }
 
 run() {
   local minutes=${1:-240} end
   mkdir -p "$DIR"
   [ -f "$CSV" ] && mv -f "$CSV" "$CSV.prev"
-  echo "ts,time,load1,load5,psi_mem,psi_cpu,avail_mb,swap_mb,k3s_mb,k3s_swap_mb,pods_mb,sys_mb,api_ms,apps_ok,apps_all" > "$CSV"
+  echo "ts,time,load1,load5,psi_mem,psi_cpu,avail_mb,swap_mb,k3s_anon_mb,k3s_swap_mb,pods_anon_mb,sys_anon_mb,api_ms,apps_ok,apps_all,k3s_file_mb,pods_file_mb" > "$CSV"
   end=$(( $(date +%s) + minutes * 60 ))
   while [ "$(date +%s)" -lt "$end" ]; do
     sample >> "$CSV"
@@ -84,7 +93,7 @@ report() {
     -v c_load="${CRIT_LOAD5:-$(( $(nproc) * 2 ))}" -v c_psi="${CRIT_PSI_MEM:-5}" \
     -v c_avail="${CRIT_AVAIL_MB:-1500}" -v c_api="${CRIT_API_FAIL:-0}" '
     function verdict(ok) { if (!ok) fail = 1; return ok ? "ok  " : "NEIN" }
-    NR == 1 { next }
+    NR == 1 { has_anon = ($0 ~ /k3s_anon_mb/); next }   # ältere Dateien zählen den Cache mit
     {
       n++
       if (n == 1) { t0 = $1; h0 = $2 }
@@ -97,14 +106,14 @@ report() {
       if ($13 + 0 >= 0) { api_seen = 1; if ($13 + 0 > max_api) max_api = $13 + 0 }
       if ($13 + 0 == -2 && api_seen) { api_fail++; if (at_api == "") at_api = $2 }
       avail[n] = $7; swp[n] = $8; k3s[n] = $9; k3s_swap[n] = $10; pods[n] = $11; sys[n] = $12
-      ok[n] = $14; all[n] = $15
+      ok[n] = $14; all[n] = $15; k3s_file[n] = $16; pods_file[n] = $17
     }
     END {
       if (n == 0) { print "Keine Messwerte"; exit 1 }
       # Endwerte: Mittel der letzten drei Zeilen
       m = (n < 3) ? n : 3
-      for (i = n - m + 1; i <= n; i++) { e_avail += avail[i]; e_k3s += k3s[i]; e_ks += k3s_swap[i]; e_pods += pods[i]; e_sys += sys[i]; e_swp += swp[i] }
-      e_avail /= m; e_k3s /= m; e_ks /= m; e_pods /= m; e_sys /= m; e_swp /= m
+      for (i = n - m + 1; i <= n; i++) { e_avail += avail[i]; e_k3s += k3s[i]; e_ks += k3s_swap[i]; e_pods += pods[i]; e_sys += sys[i]; e_swp += swp[i]; e_kf += k3s_file[i]; e_pf += pods_file[i] }
+      e_avail /= m; e_k3s /= m; e_ks /= m; e_pods /= m; e_sys /= m; e_swp /= m; e_kf /= m; e_pf /= m
       printf "Messung %s bis %s, %d Werte (%d min)\n", h0, h1, n, (t1 - t0) / 60
       printf "\n  Kriterium                       Wert            Grenze\n"
       printf "  %s API-Server ohne Antwort       %-15s höchstens %d\n", verdict(api_fail + 0 <= c_api), (api_fail + 0) " mal" (at_api != "" ? " (ab " at_api ")" : ""), c_api
@@ -116,7 +125,12 @@ report() {
       printf "    CPU-Druck, höchster Wert         %.1f %%\n", max_cpu
       printf "    Swap belegt: höchstens %d MiB, am Ende %d MiB (davon k3s %d MiB)\n", max_swap, e_swp, e_ks
       printf "    API-Server, längste Antwort      %d ms\n", max_api
-      printf "    Am Ende: k3s %d MiB, Pods %d MiB, übriges System %d MiB\n", e_k3s, e_pods, e_sys
+      if (has_anon) {
+        printf "    Belegt am Ende (ohne Cache): k3s %d MiB, Pods %d MiB, übriges System %d MiB\n", e_k3s, e_pods, e_sys
+        printf "    Dateicache am Ende: k3s %d MiB, Pods %d MiB\n", e_kf, e_pf
+      } else {
+        printf "    Am Ende (mit Dateicache): k3s %d MiB, Pods %d MiB, übriges System %d MiB\n", e_k3s, e_pods, e_sys
+      }
       if (all[n] >= 0) printf "    Argo-Apps bereit am Ende         %d von %d\n", ok[n], all[n]
       printf "\n%s\n", fail ? "Ergebnis: NICHT BESTANDEN" : "Ergebnis: bestanden"
       exit fail
