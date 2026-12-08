@@ -10,6 +10,7 @@ The VM runs next to the real Pi and must not disturb it: it gets its own hostnam
 - The Ubuntu 26.04 server cloud image for ARM64 (`ubuntu-26.04-server-cloudimg-arm64.img` from `cloud-images.ubuntu.com/releases/26.04/release/`). Check it against the `SHA256SUMS` file next to it.
 - The encrypted backup copy on the laptop (Phase 1.3, folder `v2-migration`). It is encrypted to the new keys, so the VM can open it with the Pi's key.
 - One of the YubiKeys.
+- A Mac with memory to spare. The VM takes 8 GB; on a 16 GB Mac quit Docker Desktop and other virtual machines first. Check with `sysctl vm.swapusage`: if the swap is nearly full, the VM is starved and the run fails with a high load although the VM itself has memory left (see section 5).
 
 ## 1. Seed image with the cloud-init file
 
@@ -50,6 +51,8 @@ The first `ssh` asks to trust the host key: compare the fingerprint with the one
 ssh root@<vm-ip> 'install -d -m 0700 /var/tmp/luna-backup'
 scp -r <copy>/v2-migration root@<vm-ip>:/var/tmp/luna-backup/2026-12-05   # touch the YubiKey
 ```
+
+To test the switch as [migration-v1-to-v2.md](migration-v1-to-v2.md) does it, keep the folder name `v2-migration` and run the restore by hand after the rebuild: first with `--dry-run`, then without.
 
 ## 4. Rebuild
 
@@ -96,10 +99,23 @@ A run passes when all four hold ([ADR 0005](adr/0005-core-first-on-8-gb.md)):
 
 Compare runs by these numbers, one change at a time. A new run moves the old file to `measure.csv.prev`.
 
+**If the load is far over the limit but memory pressure stays low,** look at the Mac before the mesh. On
+8 December 2026 the same commit failed (load 17, API server silent 14 times, Kyverno restarting from the platform
+stage on, 88 minutes) and passed 40 minutes later (load 2.6, 20 minutes). The only change: Docker Desktop was quit.
+With it the Mac's swap was full (24.5 of 25.6 GB) and `kernel_task` used two cores.
+
 Then the rest:
 
 - `kubectl -n argocd get applications` as root: every application `Synced`/`Healthy`, all on revision `v2`.
-- Data from the backup in Vaultwarden, AFFiNE and Plane (through the VM's tailnet name).
+- Data from the backup in Vaultwarden, AFFiNE and Plane (through the VM's tailnet name: `https://luna-test.<tailnet>.ts.net:<port>`, the ports are in `scripts/apply-tailscale-serve.sh`).
+  If the page does not load although the name resolves, the VM has no certificate: Let's Encrypt issues five per name in seven days, and every fresh VM asks for a new one. `journalctl -u tailscaled | grep -i ratelimited` on the VM shows it and names the time of the next try. Until then, go around it with a tunnel to the service and open `http://localhost:8080` (a browser treats `localhost` as secure, so the Vaultwarden vault works):
+
+  ```bash
+  ssh root@<vm-ip> kubectl -n vaultwarden get service vaultwarden   # its cluster address
+  ssh -N -L 8080:<cluster-address>:80 root@<vm-ip>                  # AFFiNE: its service, port 3010
+  ```
+
+  Plane needs the routing of Traefik and cannot be checked this way.
 - The AI assistant's account cannot read Secrets: `ssh claude@<vm-ip> kubectl auth can-i get secrets -A` answers `no`.
 - Root over SSH needs a touch; `ssh aaron@<vm-ip> sudo true` is refused (no YubiKey in the VM).
 - Old passwords do not work (after Phase 3, when every secret is new).

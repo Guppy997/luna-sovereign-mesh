@@ -121,8 +121,16 @@ available at the end.
 | 8 December 2026 | core | 2.9 | 0.2 % | 3.9 GB | 1.9 GB / 1.2 GB |
 | 8 December 2026 | core, AFFiNE | 3.9 | 0.2 % | 3.5 GB | 2.1 GB / 1.5 GB |
 | 8 December 2026 | core, AFFiNE, Home Assistant (added to the running node) | 1.0 | 0.4 % | 3.7 GB | 1.9 GB / 1.5 GB |
+| 8 December 2026 | core, AFFiNE, Home Assistant, Plane (added to the running node) | 1.3 | 0.9 % | 3.2 GB | 1.9 GB / 2.0 GB |
+| 8 December 2026 | all of them, fresh rebuild in five stages (dress rehearsal) | 2.6 | 0.5 % | 2.9 GB | 2.2 GB / 2.0 GB |
 
 The run with AFFiNE also came back after a restart of k3s and after a reboot, with no signal denied.
+
+**The dress rehearsal** is the build the Pi gets: a fresh machine, every stage in one run. It took 20 minutes;
+19 of 19 applications were healthy, 43 pods ran without a restart, no signal was denied. The memory requests add
+up to 4538 of 4710 MiB (96 %). Afterwards `restore.sh v2-migration affine plane vaultwarden pwas` brought the data
+back, and the node stayed healthy. A first attempt on the same commit failed because the laptop that hosts the VM
+was out of memory, not the node ([vm-test.md, section 5](../vm-test.md#5-check-phase-43)).
 
 ## Consequences
 
