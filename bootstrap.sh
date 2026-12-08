@@ -309,8 +309,16 @@ configure_host() {
     warn "Backup-Stick nicht gemountet. Eingesteckt? Für restore.sh wird er gebraucht."
   fi
 
-  bash "$HOST/ufw.sh" >/dev/null
-  ok "UFW aktiv (LAN nur SSH/DNS, sonst nur Tailnet)"
+  # ufw prüft bei jedem Aufruf mit einer Testkette, was iptables kann. Schreibt k3s
+  # (kube-proxy) im selben Moment seine Regeln, scheitert die Prüfung mit
+  # "ERROR: initcaps". Das Skript ist idempotent, also einfach noch einmal.
+  local ufw_try=1
+  until bash "$HOST/ufw.sh" >/dev/null 2>&1; do
+    [ "$ufw_try" -lt 5 ] || die "UFW ließ sich in 5 Versuchen nicht einrichten. Fehler ansehen: bash $HOST/ufw.sh"
+    ufw_try=$((ufw_try + 1))
+    sleep 3
+  done
+  ok "UFW aktiv (LAN nur SSH/DNS, sonst nur Tailnet)$([ "$ufw_try" -gt 1 ] && echo ", im $ufw_try. Versuch")"
 }
 
 # ── DNS: Unbound + Pi-hole ───────────────────────────────────────────────────
