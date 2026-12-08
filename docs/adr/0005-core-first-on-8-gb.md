@@ -84,8 +84,12 @@ Switching a service on is a change in Git and `./bootstrap.sh cluster` on the Pi
 - `restore.sh` is called with the parts whose apps are on; the data of the others stays in the backup until then.
 - Switching a platform service off again makes the ApplicationSet drop its Application. What happens to its
   resources and volumes then has not been tested: back up first.
+- Every run is measured: `host/scripts/rollout-measure.sh` records the node once a minute during the rebuild and
+  checks it against fixed limits (no silent API server, load at most 2 × cores, memory pressure at most 5 %, at
+  least 1.5 GB available at the end). A change counts when these numbers say so
+  ([docs/vm-test.md](../vm-test.md)).
 - Still to do, each as its own step: protect the node (reserves, eviction threshold, keep k3s out of swap, swap
-  for pods), set requests to measured values, and a measuring script with fixed pass criteria for the VM test.
+  for pods) and set requests to measured values.
 
 ## Alternatives considered
 

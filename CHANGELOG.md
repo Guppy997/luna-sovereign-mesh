@@ -59,6 +59,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   shows how to enter a value with `sops set` and the YubiKey, without an editor or the clipboard.
 - **`docs/migration-v1-to-v2.md`:** the order of the switch, what changes for the devices, the way back.
 - **`scripts/check-lan-exposure.py`** checks from the laptop that only SSH and DNS answer from the LAN.
+- **The rebuild measures itself.** `host/scripts/rollout-measure.sh` runs as the service `luna-measure` during the
+  rebuild and writes one line per minute (load, memory pressure, swap, memory of k3s and of the pods, answer time
+  of the API server). `report` checks the run against fixed limits; the rebuild prints the verdict and puts it in
+  its ntfy message ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md), [docs/vm-test.md](docs/vm-test.md)).
 
 ### Changed
 

@@ -31,6 +31,7 @@ None of these files contain secrets or personal data:
 | `scripts/weekly-report.sh` + `systemd/weekly-report.{service,timer}` | same | Sunday 18:00: stale PRs, majors waiting for approval, repo-sync, backups, key expiry |
 | `scripts/heartbeat.sh` + `systemd/pi-heartbeat.{service,timer}` | same, ping URL in `~/.config/pi-maintenance/heartbeat-url` | Hourly ping to an external watchdog that sends an e-mail when the Pi goes silent |
 | `scripts/rebuild-run.sh` | started by `../scripts/rebuild.sh` as the service `luna-bootstrap` | The rebuild on the Pi: `bootstrap.sh`, waits until all Argo CD apps are green, ntfy; with `--restore` also `restore.sh latest` and a second notification |
+| `scripts/rollout-measure.sh` | started by `rebuild-run.sh` as the service `luna-measure`; `report` by hand as root | Measures the node once a minute while the apps roll out (load, memory pressure, swap, k3s and pod memory, API server) into `/var/log/luna-rollout/measure.csv`; `report` checks the run against fixed limits ([ADR 0005](../docs/adr/0005-core-first-on-8-gb.md)) |
 | `scripts/argo-upgrade.sh` | run by hand as root | Applies a merged argo-cd chart update (`kubara bootstrap`, output filtered) |
 | `kubara.env` | merged into `../.env` | The non-secret half of kubara's `.env`; the secret half comes from `clusters/dev/secrets/kubara-env-secret.yaml` |
 

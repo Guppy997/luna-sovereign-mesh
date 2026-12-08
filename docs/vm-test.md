@@ -75,6 +75,29 @@ The push notifications go to the ntfy inside the VM, which your phone does not f
 
 ## 5. Check (Phase 4.3)
 
+**The measurement first.** `rebuild-run.sh` starts the service `luna-measure` before the bootstrap. Once a minute
+it writes load, memory pressure, available memory, swap (and how much of it is k3s), the memory of k3s and of the
+pods, the answer time of the API server and the number of healthy applications to
+`/var/log/luna-rollout/measure.csv`, for up to four hours. The rebuild prints the verdict at its end; later, as
+on the VM, in the clone:
+
+```bash
+host/scripts/rollout-measure.sh report
+```
+
+A run passes when all four hold ([ADR 0005](adr/0005-core-first-on-8-gb.md)):
+
+| Criterion | Limit | Variable |
+|---|---|---|
+| API server gave no answer, after its first answer | never | `CRIT_API_FAIL` |
+| Load (5 min), highest value | at most 2 × cores | `CRIT_LOAD5` |
+| Memory pressure (PSI `full`, `avg60`), highest value | at most 5 % | `CRIT_PSI_MEM` |
+| Memory available at the end (mean of the last three values) | at least 1500 MiB | `CRIT_AVAIL_MB` |
+
+Compare runs by these numbers, one change at a time. A new run moves the old file to `measure.csv.prev`.
+
+Then the rest:
+
 - `kubectl -n argocd get applications` as root: every application `Synced`/`Healthy`, all on revision `v2`.
 - Data from the backup in Vaultwarden, AFFiNE and Plane (through the VM's tailnet name).
 - The AI assistant's account cannot read Secrets: `ssh claude@<vm-ip> kubectl auth can-i get secrets -A` answers `no`.
