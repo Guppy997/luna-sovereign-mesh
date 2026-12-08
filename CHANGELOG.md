@@ -113,6 +113,10 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **AFFiNE and Plane become healthy on a rebuilt node.** Their manifests still defined the volumes of Postgres 16
   as a way back. Nothing mounts them, so on a new node they stayed `Pending` and Argo CD kept the applications at
   `Progressing` although every pod ran. The two claims are removed.
+- **The boot report no longer holds up the boot.** `boot-report.service` waited up to 15 minutes as a oneshot
+  unit; until then systemd reported the system as `starting`, and `cloud-init status --wait` in
+  `scripts/rebuild.sh` hung after a reboot. It also always waited the full time while Home Assistant was not
+  rolled out. The unit now counts as started at once, and the report checks Home Assistant only if it is there.
 - **Postgres for AFFiNE and Plane gets a startup probe** (up to 10 minutes). In the VM test the liveness probe
   killed both databases while they were still starting under load (exit 137), 88 times in six hours.
 - **The bootstrap sets up zram swap** (4 GB, zstd, `vm.page-cluster=0`), as on the v1 Pi since the

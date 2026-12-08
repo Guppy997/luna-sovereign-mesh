@@ -25,7 +25,10 @@ problems() {
            | select(.status.phase != "Running" or ([.status.containerStatuses[]?.ready] | all | not))
            | "\(.metadata.namespace)/\(.metadata.name): \(.status.phase)"') || pods="kubectl nicht erreichbar"
   [ -n "$pods" ] && printf 'Pods:\n%s\n' "$pods"
-  curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8123/manifest.json || echo "Home Assistant antwortet nicht"
+  # Home Assistant nur prüfen, wenn es ausgerollt ist (clusters/dev/apps.enabled)
+  if kubectl -n homeassistant get deployment homeassistant >/dev/null 2>&1; then
+    curl -sf -o /dev/null --max-time 5 http://127.0.0.1:8123/manifest.json || echo "Home Assistant antwortet nicht"
+  fi
   ts=$(tailscale status --json 2>/dev/null | jq -r '.BackendState // "unbekannt"')
   [ "$ts" = Running ] || echo "Tailscale: $ts"
 }
