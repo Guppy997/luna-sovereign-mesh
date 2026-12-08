@@ -77,7 +77,7 @@ The push notifications go to the ntfy inside the VM, which your phone does not f
 
 **The measurement first.** `rebuild-run.sh` starts the service `luna-measure` before the bootstrap. Once a minute
 it writes load, memory pressure, available memory, swap (and how much of it is k3s), the memory of k3s and of the
-pods, the answer time of the API server and the number of healthy applications to
+pods (in use and file cache apart), the answer time of the API server and the number of healthy applications to
 `/var/log/luna-rollout/measure.csv`, for up to four hours. The rebuild prints the verdict at its end; later, as
 on the VM, in the clone:
 
