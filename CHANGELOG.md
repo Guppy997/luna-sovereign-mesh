@@ -77,6 +77,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   and 500 MiB for the system, the kubelet evicts pods below 500 MiB of available memory (before, never for
   memory), and k3s itself is kept out of swap. About 4.7 GiB of 8 GB are left for pods; what does not fit stays
   `Pending`. `bootstrap.sh` restarts k3s when its configuration changes and reports the allocatable memory.
+- **Memory requests follow measurements ([ADR 0005](docs/adr/0005-core-first-on-8-gb.md)).** Argo CD, Kyverno,
+  cert-manager, external-secrets and Traefik request what they were measured to use plus about 30 %, with
+  unchanged limits; the core now requests about 2.6 GiB instead of 3.6 GiB. ntfy, Vaultwarden, Homepage,
+  `jarvis-control` and the Tailscale sidecars requested less than they use and were raised. The limit of
+  cert-manager's cainjector goes from 150 to 192 MiB (it used 124).
 - **Rollout stages wait for progress and for a calm node.** A stage no longer waits a fixed 15 minutes: it waits
   as long as its apps still turn healthy, and goes on after 5 minutes without progress (`STAGE_STALL_MIN`) or
   30 minutes at most (`STAGE_MAX_MIN`). Before each stage the bootstrap waits until the node has room again: load
