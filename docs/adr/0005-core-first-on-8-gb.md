@@ -120,6 +120,7 @@ available at the end.
 |---|---|---|---|---|---|
 | 8 December 2026 | core | 2.9 | 0.2 % | 3.9 GB | 1.9 GB / 1.2 GB |
 | 8 December 2026 | core, AFFiNE | 3.9 | 0.2 % | 3.5 GB | 2.1 GB / 1.5 GB |
+| 8 December 2026 | core, AFFiNE, Home Assistant (added to the running node) | 1.0 | 0.4 % | 3.7 GB | 1.9 GB / 1.5 GB |
 
 The run with AFFiNE also came back after a restart of k3s and after a reboot, with no signal denied.
 
