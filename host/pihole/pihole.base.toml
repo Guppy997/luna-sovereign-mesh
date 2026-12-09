@@ -11,6 +11,12 @@
   upstreams = [
     "127.0.0.1#5335"
   ]
+  # Auch Anfragen aus dem Tailnet beantworten: Tailscale verteilt den Pi als
+  # DNS-Server an alle Geräte. Der Default LOCAL nimmt nur Geräte aus direkt
+  # angeschlossenen Netzen an, und tailscale0 ist ein /32, also fiele das ganze
+  # Tailnet heraus. Die Grenze zieht UFW: Port 53 nur aus dem LAN und über
+  # tailscale0 (host/ufw.sh, geprüft mit scripts/check-lan-exposure.py).
+  listeningMode = "ALL"
 
 [webserver]
   # 80/443 gehören Traefik (k3s ServiceLB); die Admin-Oberfläche liegt auf 8081/8443

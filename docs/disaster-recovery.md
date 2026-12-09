@@ -201,6 +201,7 @@ Before a rebuild on new hardware, delete the old nodes in the Tailscale admin co
 - `tailscale serve status` lists ports 10001–10008, 10010, 10012 and 10013.
 - Homepage at `https://raspberrypi-1.<tailnet>.ts.net:10001` shows every service as up.
 - `dig @<pi-ip> example.com` answers from the LAN; the Pi-hole admin works with the old password.
+- The Pi has a new tailnet address after every rebuild. Put it first among the global nameservers in the admin console (DNS), above the public fallback, and check from a laptop in the tailnet that `dig @<pi-tailnet-ip> example.com` answers.
 - Vaultwarden, AFFiNE and Plane show the data from the backup.
 - The next night's backup (03:00) reports success over ntfy.
 
