@@ -230,8 +230,8 @@ The CLI cannot do FIDO2 as the second factor, so it logs in with the personal AP
 
 | Service | Login | Fallback |
 |---|---|---|
-| Grafana | Pocket ID, admin only for the group `luna-admins` | local `admin`, password in the vault |
-| Argo CD | Pocket ID, group `luna-admins` is `role:admin` | local `admin`, password in the vault |
+| Grafana | Pocket ID, admin only for the group `luna_admins` | local `admin`, password in the vault |
+| Argo CD | Pocket ID, group `luna_admins` is `role:admin` | local `admin`, password in the vault |
 | AFFiNE | Pocket ID, linked to the existing account by email | its own email login, password in the vault |
 | Beszel | Pocket ID, linked to the existing account by email | its own email login, password in the vault |
 | Plane | own login: OIDC is only in Plane's paid editions | — |
@@ -241,9 +241,9 @@ Its `ENCRYPTION_KEY` (SOPS) protects the signing keys and secrets in its databas
 ### Setting it up (Phase 5.4, once)
 
 1. Open `https://id.<tailnet>.ts.net/setup` and create your account with a passkey on YubiKey 2, then add a second passkey on YubiKey 1.
-2. Create the group `luna-admins` and add yourself.
+2. Create the group with the name `luna_admins` and add yourself as a member. Pocket ID has two fields: the `groups` claim carries the name, not the display name, and Argo CD and Grafana check for exactly `luna_admins`.
 3. Mark your email as verified: AFFiNE refuses an unverified one, and Beszel then does not find your account. Pocket ID creates the first account unverified and does not let you change that on your own account, but it marks a changed email as verified once the setting is on. So: Application Configuration → turn on "Emails verified"; then in your account change the email to any other address, save, change it back, save.
-4. Create the OIDC clients, each with a fixed client ID, PKCE on and restricted to `luna-admins`:
+4. Create the OIDC clients, each with a fixed client ID, PKCE on and restricted to `luna_admins`:
 
    | Client ID | Callback URL |
    |---|---|

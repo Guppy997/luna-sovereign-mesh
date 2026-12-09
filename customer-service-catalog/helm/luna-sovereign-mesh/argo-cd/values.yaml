@@ -146,11 +146,12 @@ argo-cd:
         enablePKCEAuthentication: true
     rbac:
       policy.default: role:readonly
-      # Gruppe luna-admins aus Pocket ID ist admin
+      # Gruppe luna_admins aus Pocket ID ist admin. Der Claim groups trägt den
+      # technischen Namen der Gruppe, nicht den Anzeigenamen.
       scopes: "[groups]"
       policy.csv: |
         g, Guppy997:luna-team, role:admin
-        g, luna-admins, role:admin
+        g, luna_admins, role:admin
     params:
       server.rootpath: /argocd
       server.basehref: /argocd

@@ -283,7 +283,8 @@ kube-prometheus-stack:
         root_url: "https://raspberrypi-1.tailddc8f7.ts.net:10001/grafana/"
         serve_from_sub_path: true
       # Anmeldung mit Pocket ID (Passkey auf dem YubiKey). Admin nur für die Gruppe
-      # luna-admins; wer nicht drin ist, kommt nicht rein (role_attribute_strict).
+      # luna_admins (technischer Name in Pocket ID, nicht der Anzeigename); wer nicht
+      # drin ist, kommt nicht rein (role_attribute_strict).
       # Pocket ID bietet Discovery, Grafana nutzt sie hier nicht: Endpunkte von Hand.
       auth.generic_oauth:
         enabled: true
@@ -298,7 +299,7 @@ kube-prometheus-stack:
         api_url: https://id.tailddc8f7.ts.net/api/oidc/userinfo
         login_attribute_path: preferred_username
         email_attribute_path: email
-        role_attribute_path: contains(groups[*], 'luna-admins') && 'Admin' || ''
+        role_attribute_path: contains(groups[*], 'luna_admins') && 'Admin' || ''
         role_attribute_strict: true
       feature_toggles:
         kubernetesClientDashboardsFolders: false
