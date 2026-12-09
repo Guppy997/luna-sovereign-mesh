@@ -54,7 +54,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **Tailscale OAuth client for the app sidecars** in `tailscale-pwa-oauth` (Phase 3.4, tag `tag:pwa-sidecar`).
 - **Tailscale OAuth client for the Pi** in `host/secrets/tailscale-oauth.yaml` (Phase 3.4). `docs/disaster-recovery.md`
   lists the policy rules `tag:pi` needs (devices to the Pi, the Pi to the OpenClaw gateway and the sidecars, the
-  wall panel ports) and the current console path (Trust credentials).
+  wall panel ports) and the current console path (Trust credentials). The wall panel policy in
+  `docs/wallpanel.md` names the Pi only as `tag:pi`, since its address changes with every rebuild, and shows no
+  addresses. Homepage checks the OpenClaw tile on the gateway port 18789, the only port the Pi may reach there.
 - **New registry read token** in `docker-config` and `kubara-env-secret.yaml` (Phase 3.4). `docs/secrets.md`
   shows how to enter a value with `sops set` and the YubiKey, without an editor or the clipboard.
 - **`docs/migration-v1-to-v2.md`:** the order of the switch, what changes for the devices, the way back.

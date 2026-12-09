@@ -64,7 +64,7 @@ The bootstrap logs the Pi in with an OAuth client, so it needs no browser. The P
    | From | To | Why |
    |---|---|---|
    | your devices | `tag:pi:*` | SSH, the serve ports, DNS through Pi-hole |
-   | `tag:pi` | `tag:openclaw-server:18789` | the Luna adapter talks to the OpenClaw gateway |
+   | `tag:pi` | `tag:openclaw-server:18789` | the Luna adapter talks to the OpenClaw gateway; Homepage's OpenClaw tile checks it there, not on 443 |
    | `tag:pi` | `tag:pwa-sidecar:443` | pods reach Pocket ID and the apps by their tailnet names |
    | `tag:wallpanel` | `tag:pi:` the wall panel ports | as in [wallpanel.md](wallpanel.md#tailscale-policy) |
 

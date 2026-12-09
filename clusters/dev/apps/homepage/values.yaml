@@ -181,7 +181,10 @@ config:
             href: https://open-claw.tailddc8f7.ts.net/
             description: OpenClaw Control (Oracle, via Tailscale)
             icon: oracle.png
-            siteMonitor: https://open-claw.tailddc8f7.ts.net
+            # Der Pi (tag:pi) darf beim OpenClaw-Server nur aufs Gateway (18789),
+            # nicht auf 443 (Tailscale-Policy, Regel 2b). Das Gateway antwortet
+            # dort ohne Token mit der Control UI.
+            siteMonitor: http://open-claw.tailddc8f7.ts.net:18789
 
     - Infrastruktur:
         - Jarvis (KI-Server):
