@@ -31,7 +31,7 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   in as an ephemeral node.
 - **Pocket ID**, a passkey-only OIDC provider, as an app in the cluster on its own Tailscale node `id`, with backup
   and restore; its `ENCRYPTION_KEY` comes from SOPS. Grafana and Argo CD log in through it (group
-  `luna-admins`), with the local admin kept as break-glass. AFFiNE and Beszel can log in through it too: setup
+  `luna_admins`), with the local admin kept as break-glass. AFFiNE and Beszel can log in through it too: setup
   steps in `docs/security.md` (client IDs, callback URLs, AFFiNE's `allowPrivateNetwork` for the tailnet issuer);
   both keep these settings in their own database.
 - **The AI assistant's own account** `claude` (`host/claude-account.sh`): no password, no sudo, SSH only with the
