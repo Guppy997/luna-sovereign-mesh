@@ -203,6 +203,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **The Pi can be rebuilt from a branch without becoming a test machine.** `BRANCH=v2 scripts/rebuild.sh <ip>` no
   longer makes the node ephemeral in the tailnet; only `TEST_LAN` or `TEST_BACKUP_ROOT` do that. The switch to v2.0
   runs from `v2` before the merge into `main` ([docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md)).
+- **Pi-hole answers the tailnet.** `host/pihole/pihole.base.toml` sets `dns.listeningMode = "ALL"`: the default
+  `LOCAL` ignored every tailnet device, because `tailscale0` is a /32, so the Pi as the tailnet's nameserver timed
+  out and devices fell back to the public resolver without blocking. UFW still limits port 53 to the LAN and the
+  tailnet. After a rebuild the Pi's new tailnet address goes first among the global nameservers
+  ([docs/disaster-recovery.md](docs/disaster-recovery.md)).
 
 ### Removed
 
