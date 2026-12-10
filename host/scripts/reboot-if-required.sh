@@ -29,12 +29,19 @@ if [ ! -f /var/run/reboot-required ]; then
 fi
 pkgs=$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' ')
 
-# Nicht mitten in einen Deploy oder ein Paket-Update hinein neu starten
+# Nicht mitten in einen Deploy oder ein Paket-Update hinein neu starten.
+# Beide Units sind oneshot: solange sie laufen, heißen sie "activating", und
+# systemctl is-active --quiet meldet dann Fehler (wie apt_busy in bootstrap.sh).
+busy() {
+  local states
+  states=$(systemctl is-active repo-sync.service apt-daily-upgrade.service 2>/dev/null || true)
+  grep -qxE 'active|activating|deactivating|reloading' <<<"$states"
+}
 for _ in $(seq 1 60); do
-  systemctl is-active --quiet repo-sync.service apt-daily-upgrade.service || break
+  busy || break
   sleep 30
 done
-if systemctl is-active --quiet repo-sync.service apt-daily-upgrade.service; then
+if busy; then
   notify "Neustart verschoben" "warning" "default" "repo-sync oder apt läuft seit 30 min. Nächster Versuch nächsten Sonntag, oder von Hand: sudo reboot"
   exit 0
 fi

@@ -219,6 +219,9 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   (rebuild of 8 December 2026). It now waits up to 30 minutes for `apt-daily` and `apt-daily-upgrade` to finish
   and says so. `host/apt/90-dpkg-lock-timeout.conf` lets every later `apt-get` wait up to 15 minutes for the lock
   instead of failing at once.
+- **The Sunday reboot really waits for updates.** `host/scripts/reboot-if-required.sh` meant to hold the reboot
+  while repo-sync or unattended-upgrades runs, but asked `systemctl is-active --quiet`, which says "not active"
+  for a running oneshot unit (its state is `activating`). It now counts that state as busy.
 
 ### Removed
 
