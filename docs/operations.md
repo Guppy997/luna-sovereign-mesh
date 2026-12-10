@@ -132,6 +132,29 @@ updates of charts and manifests, and minor updates of the stateless helper image
 Renovate runs as the GitHub app, so no Renovate token lives on the Pi. The Pi holds no GitHub credentials
 at all: the clone, repo-sync and Argo CD read the public repository anonymously.
 
+### Kernel updates and the test boot
+
+Ubuntu 26.04 on the Pi 5 keeps two sets of boot files: `/boot/firmware/current` and `/boot/firmware/new`.
+When a kernel or an initrd changes (dracut rebuilds it for systemd and udev updates too), flash-kernel writes
+the new set to `new/`. The next boot is a double boot: `piboot-try-reboot.service` restarts once with
+`tryboot`; if that boot comes up, `piboot-try-validate.service` makes it `current` and keeps the former one as
+`old` (`piboot-try --restore-old` goes back). If the test boot hangs, it waits for ever (`rootwait`): unplug
+the Pi, it boots `current` again and marks `new` as `bad`. `piboot-try --reset-new` allows another try.
+
+The state is in `/boot/firmware/{current,new,old}/state`, and the login banner names a failed test. On 8
+December 2026 the first test boot after the rebuild hung; on 10 December the same files and, after 54 updates,
+a new initrd both passed.
+
+The Sunday reboot runs unattended and only after updates that request it. Restart by hand only with someone
+at the Pi:
+
+- While the Pi is down, the whole home network has no DNS: the router forwards to Pi-hole and does not fall
+  back. A laptop that should stay online gets a public resolver for the time being.
+- `piboot-try --reboot` starts the test boot at once instead of the double boot. If the Pi is not back within
+  five minutes, unplug it for ten seconds.
+- Afterwards: `uname -r`, the `piboot-try-validate` line in `journalctl -b`, every Argo CD application
+  Synced/Healthy, the Serve ports, DNS from the LAN and the tailnet, and `scripts/check-lan-exposure.py`.
+
 ### repo-sync
 
 At 04:15, [`repo-sync.sh`](../host/scripts/repo-sync.sh) fast-forwards this clone to `origin/main`, so host
