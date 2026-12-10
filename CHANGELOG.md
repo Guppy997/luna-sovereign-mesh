@@ -214,6 +214,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   neither Argo CD nor repo-sync does. `docs/operations.md` explains the test boot of new kernels and initrds
   (piboot) and how to restart the Pi by hand. AFFiNE's OIDC setting needs `"args": {}`. The migration steps for
   OpenClaw and Home Assistant match the plan again, and Phase 4.1, 4.2 and 5.1 to 5.5 are ticked.
+- **The rebuild waits for unattended-upgrades.** Right after the first boot, `apt-daily-upgrade.timer` catches up
+  on its missed run, and `bootstrap.sh` stopped with exit code 100 because unattended-upgrades held the dpkg lock
+  (rebuild of 8 December 2026). It now waits up to 30 minutes for `apt-daily` and `apt-daily-upgrade` to finish
+  and says so. `host/apt/90-dpkg-lock-timeout.conf` lets every later `apt-get` wait up to 15 minutes for the lock
+  instead of failing at once.
 
 ### Removed
 

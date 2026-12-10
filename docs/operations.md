@@ -108,7 +108,7 @@ What happens at night (Europe/Berlin):
 | Time | What | Where |
 |---|---|---|
 | per `renovate.json` | Renovate (GitHub app, not on the Pi) checks every own repo that has a `renovate.json`, opens PRs and merges those its rules allow once all checks are green | `renovate.json`, shared preset |
-| 02:15 | unattended-upgrades: Ubuntu security updates | `host/apt/`, timer drop-in |
+| 02:15 | unattended-upgrades: Ubuntu security updates | timer drop-in in `host/systemd/`, lock timeout in `host/apt/` |
 | 03:00 | Backup to the USB stick, encrypted | `host/backup.sh`, `/etc/cron.d/pi-backup` |
 | 04:15 | repo-sync: fast-forwards this clone, no credentials | `host/scripts/repo-sync.sh` |
 | Sun 04:30 | Reboot, only if `/var/run/reboot-required` exists | `host/scripts/reboot-if-required.sh` |
