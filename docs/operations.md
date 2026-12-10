@@ -124,7 +124,10 @@ updates of charts and manifests, and minor updates of the stateless helper image
 **Stays a manual step:**
 - Majors: tick the box in the repo's *Dependency Dashboard* issue, then review the PR.
 - Argo CD: after merging an `argo-cd` chart PR, run `host/scripts/argo-upgrade.sh` as root on the Pi (see
-  "`kubara bootstrap` re-enables `homer-dashboard`" above; the script resets the label).
+  "`kubara bootstrap` re-enables `homer-dashboard`" above; the script resets the label). It refuses while the
+  clone is on another branch than `main` (before the v2.0 release: `v2`), because kubara always points the
+  ApplicationSets at `main`. At the release, `host/scripts/switch-to-main.sh` moves the Pi to `main` and runs it;
+  `--check` first shows what stands in the way without changing anything.
 - k3s: Renovate bumps `K3S_VERSION` in `bootstrap.sh`; the PR contains the install command.
 - Home Assistant: merge the PR after reading the breaking changes; Argo CD rolls it out.
 - Wedding-Kids-PWA (production, not on this Pi) keeps Dependabot security PRs and manual deploys.
