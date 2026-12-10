@@ -110,8 +110,33 @@ preflight() {
 }
 
 # ── Pakete und Werkzeuge ─────────────────────────────────────────────────────
+# Läuft apt-daily oder unattended-upgrades? Beide Units sind oneshot: solange sie
+# laufen, heißen sie "activating", und systemctl is-active --quiet meldet dann Fehler.
+apt_busy() {
+  local states
+  states=$(systemctl is-active apt-daily.service apt-daily-upgrade.service 2>/dev/null || true)
+  grep -qxE 'active|activating|deactivating|reloading' <<<"$states"
+}
+
+# Nach dem ersten Start holt apt-daily-upgrade.timer (Persistent=true) den verpassten
+# Lauf nach: unattended-upgrades hält dann minutenlang die dpkg-Sperre, und apt-get
+# bräche sofort ab (Neuaufbau am 8.12.2026, exit 100). Danach wartet apt selbst
+# (host/apt/90-dpkg-lock-timeout.conf), falls ein Timer mitten im Lauf startet.
+wait_for_apt() {
+  apt_busy || return 0
+  warn "unattended-upgrades oder apt-daily läuft noch, warte darauf (höchstens 30 min)"
+  local _
+  for _ in $(seq 1 180); do
+    sleep 10
+    apt_busy || { ok "apt ist frei"; return 0; }
+  done
+  die "apt ist nach 30 min noch belegt: systemctl status apt-daily-upgrade.service apt-daily.service"
+}
+
 install_packages() {
   log "Pakete"
+  install -m 0644 "$HOST/apt/90-dpkg-lock-timeout.conf" /etc/apt/apt.conf.d/90-dpkg-lock-timeout.conf
+  wait_for_apt
   # Vor dem Paket: systemd-zram-generator startet zram beim Installieren sofort mit
   # seinen Standardwerten (lzo-rle); ein späteres start ändert daran nichts mehr.
   install -m 0644 "$HOST/zram/zram-generator.conf" /etc/systemd/zram-generator.conf
