@@ -227,6 +227,13 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   after the Tailscale login; if it differs, it shows how to rename the machine in the admin console and waits up to
   30 minutes, so Serve is set up under the right name. A test VM (`TAILSCALE_EPHEMERAL=true`) has its own name and
   is not checked.
+- **Switching the Pi to `main` at the release is one script.** Until v2.0 is merged, Argo CD on the Pi follows
+  `v2`. `host/scripts/switch-to-main.sh` checks that `main` holds everything that runs, removes the branch setting
+  from `/etc/luna/site.local.env` (never on a test VM), moves the clone to `main`, applies the OIDC secrets for
+  Argo CD and Grafana, runs `argo-upgrade.sh` for the Pocket ID login, applies the apps from `apps.enabled` again
+  and waits until everything is green and nothing points at `v2` any more. `--check` only reports.
+  `argo-upgrade.sh` now says why it refuses before the release: kubara always points the ApplicationSets at
+  `main`, which would pull the platform back to the old state.
 
 ### Removed
 

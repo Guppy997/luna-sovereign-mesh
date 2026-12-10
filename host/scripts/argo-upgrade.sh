@@ -72,7 +72,13 @@ running_version() {
 cd "$REPO"
 
 log "Klon auf main"
-[ "$(git_op rev-parse --abbrev-ref HEAD)" = main ] || die "Klon steht nicht auf main"
+branch=$(git_op rev-parse --abbrev-ref HEAD)
+# Vor dem Release steht der Klon auf v2. kubara setzt die ApplicationSets fest auf main
+# (customer-service-catalog/.../argo-cd/values.yaml), Argo CD zöge die Plattform sofort
+# auf den Stand von main. Erst nach dem Release, über switch-to-main.sh.
+[ "$branch" = main ] || die "Klon steht auf $branch, nicht auf main. Vor dem Release nicht ausführen:
+       kubara würde die Plattform auf den Stand von main setzen. Nach dem Merge von v2
+       in main stellt host/scripts/switch-to-main.sh den Pi um und ruft dieses Skript auf."
 [ -z "$(git_op status --porcelain --untracked-files=no)" ] || die "Uncommittete Änderungen im Klon"
 git_op fetch -q origin main
 git_op merge -q --ff-only origin/main
