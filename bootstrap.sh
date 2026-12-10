@@ -427,7 +427,36 @@ setup_tailscale() {
   # tailscale0 an; Host und Cluster sprechen deshalb interne Adressen an, nicht
   # die serve-URLs (docs/operations.md).
   tailscale set --auto-update=true >/dev/null 2>&1 || true
-  ok "Tailscale: $(tailscale status --json | jq -r '.Self.DNSName')"
+  wait_for_tailnet_name
+  ok "Tailscale: $SITE_FQDN"
+}
+
+tailnet_name() {
+  local json
+  json=$(tailscale status --json 2>/dev/null || true)   # || true innen, sonst meldet der ERR-Trap in der Subshell
+  jq -r '.Self.DNSName // ""' <<<"$json" 2>/dev/null | sed 's/\.$//' || true
+}
+
+# Ist der Name im Tailnet schon vergeben, hängt Tailscale ein Suffix an (raspberrypi-1-1),
+# auch wenn die alte Maschine kurz vorher entfernt wurde (Neuaufbau am 8.12.2026).
+# Manifeste, Pi-hole und die Serve-Zertifikate brauchen aber SITE_FQDN. Umbenennen geht
+# nur in der Admin-Konsole; bootstrap wartet darauf, damit Serve (setup_cluster) gleich
+# unter dem richtigen Namen eingerichtet wird.
+wait_for_tailnet_name() {
+  local name
+  name=$(tailnet_name)
+  [ "$name" = "$SITE_FQDN" ] && return 0
+  warn "Der Pi heißt im Tailnet ${name:-(unbekannt)}, erwartet: $SITE_FQDN"
+  warn "Tailscale-Admin-Konsole → Machines → ${name%%.*} → Edit machine name: $SITE_HOSTNAME,"
+  warn "\"Auto-generate from OS hostname\" aus. Steht dort noch eine alte $SITE_HOSTNAME, sie vorher entfernen."
+  warn "bootstrap wartet darauf (höchstens 30 min)"
+  local _
+  for _ in $(seq 1 180); do
+    sleep 10
+    name=$(tailnet_name)
+    [ "$name" = "$SITE_FQDN" ] && { ok "Tailnet-Name stimmt jetzt"; return 0; }
+  done
+  die "Der Pi heißt nach 30 min noch ${name:-(unbekannt)}, erwartet $SITE_FQDN (docs/disaster-recovery.md, Schritt 2)"
 }
 
 # ── Cluster ──────────────────────────────────────────────────────────────────
