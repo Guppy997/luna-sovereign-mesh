@@ -173,6 +173,8 @@ The Luna Dashboard (luna-pwa and luna-adapter) is not part of the rebuild any mo
 
 ## Phase 6: Close
 
+Release day, step by step: [release-v2.md](release-v2.md).
+
 - [ ] 6.1 Revoke old tokens (GitHub, Tailscale, Docker Hub) and remove the old devices from the tailnet
 - [ ] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey
 - [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`; from here on commits and pull requests are English

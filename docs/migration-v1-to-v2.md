@@ -46,6 +46,5 @@ Go back to v1, as the plan describes: flash Ubuntu 24.04, check out `v1.0.0`, re
 
 ## Afterwards
 
-- **6.1 Revoke the old credentials** once the new Pi runs and you no longer need the way back: the table in [secrets.md, When the old ones go](secrets.md#when-the-old-ones-go).
-- **6.2 and 6.3:** protect `main`, merge `v2`, release `v2.0.0`.
+- **6.1 to 6.3:** sign commits, merge `v2` into `main`, release `v2.0.0`, switch the Pi to `main`, require signed commits and revoke the old credentials: step by step in [release-v2.md](release-v2.md).
 - **6.4 after two stable weeks:** delete `v2-migration` on the stick and the copy on the laptop, retire the old recovery key.

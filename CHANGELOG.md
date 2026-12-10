@@ -234,6 +234,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   and waits until everything is green and nothing points at `v2` any more. `--check` only reports.
   `argo-upgrade.sh` now says why it refuses before the release: kubara always points the ApplicationSets at
   `main`, which would pull the platform back to the old state.
+- **Release day has a checklist.** `docs/release-v2.md` orders Phase 6: set up commit signing with the YubiKey,
+  take `main` into `v2` with `merge -s ours` (a plain merge would re-apply the revert of #104 and stopped with
+  conflicts in 35 files), merge `v2` into `main` with a merge commit, tag and publish v2.0.0, run
+  `switch-to-main.sh`, require signed commits on `main`, revoke the old credentials, and what follows two weeks
+  later.
 
 ### Removed
 
