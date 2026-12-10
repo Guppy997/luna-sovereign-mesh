@@ -44,6 +44,8 @@ Connect over Ethernet (the router hands out the address). On the first connectio
 
 In the Tailscale admin console, **remove the old machines** `raspberrypi-1`, `lern-pwa`, `fitness-pwa` and `ausrichtung`. Otherwise the new nodes get a suffix (`raspberrypi-1-1`), and the MagicDNS names used throughout the manifests, Pi-hole and the alert scripts no longer match.
 
+On 8 December 2026 the suffix came anyway, although the old machines had been removed an hour before. The bootstrap therefore compares the Pi's tailnet name with `SITE_FQDN` from `config/site.env` right after the login. If they differ, it says so and waits up to 30 minutes: in the admin console, Machines → the Pi → Edit machine name, enter the expected name and switch off "Auto-generate from OS hostname". The bootstrap goes on by itself and sets up Tailscale Serve under the right name. The app sidecars can get a suffix the same way (`lern-pwa-1`); rename them in the admin console too.
+
 #### Tailscale OAuth client for the Pi (once)
 
 The bootstrap logs the Pi in with an OAuth client, so it needs no browser. The Pi becomes a tagged device (`tag:pi`): its key does not expire, and it belongs to the tag instead of your user. Set this up once; it survives every rebuild.

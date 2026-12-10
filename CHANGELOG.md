@@ -222,6 +222,11 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
 - **The Sunday reboot really waits for updates.** `host/scripts/reboot-if-required.sh` meant to hold the reboot
   while repo-sync or unattended-upgrades runs, but asked `systemctl is-active --quiet`, which says "not active"
   for a running oneshot unit (its state is `activating`). It now counts that state as busy.
+- **The rebuild checks the Pi's tailnet name.** On 8 December 2026 the Pi came up as `raspberrypi-1-1`, and
+  Tailscale Serve had to be reset after the rename. `bootstrap.sh` now compares the name with `SITE_FQDN` right
+  after the Tailscale login; if it differs, it shows how to rename the machine in the admin console and waits up to
+  30 minutes, so Serve is set up under the right name. A test VM (`TAILSCALE_EPHEMERAL=true`) has its own name and
+  is not checked.
 
 ### Removed
 

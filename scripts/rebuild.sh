@@ -206,4 +206,5 @@ systemd-run --quiet --unit="$unit" --description="Luna: Neuaufbau (rebuild-run.s
 EOF
 echo "    Bricht die Verbindung ab, läuft er weiter. Wieder anhängen: scripts/rebuild.sh $TARGET --follow"
 echo "    Hält er beim Tailscale-Login an: den angezeigten Link im Browser öffnen."
+echo "    Hält er beim Tailnet-Namen an: den Pi in der Admin-Konsole umbenennen, wie angezeigt."
 follow
