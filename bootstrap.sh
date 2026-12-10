@@ -428,7 +428,7 @@ setup_tailscale() {
   # die serve-URLs (docs/operations.md).
   tailscale set --auto-update=true >/dev/null 2>&1 || true
   wait_for_tailnet_name
-  ok "Tailscale: $SITE_FQDN"
+  ok "Tailscale: $(tailnet_name)"
 }
 
 tailnet_name() {
@@ -441,9 +441,11 @@ tailnet_name() {
 # auch wenn die alte Maschine kurz vorher entfernt wurde (Neuaufbau am 8.12.2026).
 # Manifeste, Pi-hole und die Serve-Zertifikate brauchen aber SITE_FQDN. Umbenennen geht
 # nur in der Admin-Konsole; bootstrap wartet darauf, damit Serve (setup_cluster) gleich
-# unter dem richtigen Namen eingerichtet wird.
+# unter dem richtigen Namen eingerichtet wird. Eine Testmaschine heißt anders
+# (luna-test aus make-cloud-init.sh, docs/vm-test.md) und wird nicht geprüft.
 wait_for_tailnet_name() {
   local name
+  [ "${TAILSCALE_EPHEMERAL:-false}" = true ] && { ok "Testmaschine: Tailnet-Name nicht geprüft"; return 0; }
   name=$(tailnet_name)
   [ "$name" = "$SITE_FQDN" ] && return 0
   warn "Der Pi heißt im Tailnet ${name:-(unbekannt)}, erwartet: $SITE_FQDN"
