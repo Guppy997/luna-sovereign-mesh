@@ -146,8 +146,8 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 ## Phase 4: Rebuild test in a VM on the laptop
 
-- [ ] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi. Prepared: [docs/vm-test.md](vm-test.md) (UTM, seed image, backup copy, clean-up); `BRANCH`, `TEST_LAN` and `TEST_BACKUP_ROOT` for `rebuild.sh` make Argo CD follow `v2`, let SSH in from the VM network, read the backup copy instead of the stick and log Tailscale in as an ephemeral node. The real Phase 4 runs after W6 and Phase 3: until then nine SOPS files are still encrypted to the v1 keys
-- [ ] 4.2 Rebuild with one command; restore from the copy on the laptop
+- [x] 4.1 Ubuntu 26.04 (ARM64) in a VM with the same cloud-init file, a test hostname and an ephemeral Tailscale node, so it cannot collide with the running v1 Pi. Prepared: [docs/vm-test.md](vm-test.md) (UTM, seed image, backup copy, clean-up); `BRANCH`, `TEST_LAN` and `TEST_BACKUP_ROOT` for `rebuild.sh` make Argo CD follow `v2`, let SSH in from the VM network, read the backup copy instead of the stick and log Tailscale in as an ephemeral node. The real Phase 4 runs after W6 and Phase 3: until then nine SOPS files are still encrypted to the v1 keys
+- [x] 4.2 Rebuild with one command; restore from the copy on the laptop. Dress rehearsal on 8 December 2026: a fresh VM, every service in five stages in 20 minutes, 19 of 19 applications green, then the restore ([ADR 0005](adr/0005-core-first-on-8-gb.md))
 - [ ] 4.3 Check: every service runs, data is there, the assistant cannot read Secrets, root over SSH needs a YubiKey touch, remote `sudo` is refused, old passwords do not work
 - [ ] 4.4 Fix, repeat; afterwards delete the VM, its data and its node in the tailnet. Two runs on 6 and 7 December 2026 tipped the 8 GB VM over during the rollout; the analysis and the way on are in [ADR 0005](adr/0005-core-first-on-8-gb.md): core first, then protect the node, measure with fixed criteria, and switch AFFiNE, Home Assistant, Plane and the monitoring stack on one by one
 
@@ -155,11 +155,11 @@ Runs after step 3.1 (Vaultwarden on the old Pi has its new master password), so 
 
 The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1-to-v2.md).
 
-- [ ] 5.1 Final backup and final re-encryption into `v2-migration`
-- [ ] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command
-- [ ] 5.3 Check what the VM could not: backup stick, network
-- [ ] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna_admins`, OIDC clients for Grafana, Argo CD, AFFiNE and Beszel and their secrets ([security.md](security.md#pocket-id))
-- [ ] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md))
+- [x] 5.1 Final backup and final re-encryption into `v2-migration`
+- [x] 5.2 Flash the Pi's SSD with Ubuntu 26.04 and the cloud-init file; run the rebuild command. Done 8 December 2026 from `v2`; the restore brought back AFFiNE, Plane, Vaultwarden and the PWAs
+- [x] 5.3 Check what the VM could not: backup stick, network. The nightly backup reports success; from the LAN only 22 and 53 answer; Pi-hole answers the LAN and, since 10 December, the tailnet
+- [x] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna_admins`, OIDC clients for Grafana, Argo CD, AFFiNE and Beszel and their secrets ([security.md](security.md#pocket-id)). Done 9 December 2026; AFFiNE logs in through Pocket ID. Not yet: Beszel's side of the login and its widget user, and Argo CD's login, which comes with the release
+- [x] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md)). Done 10 December 2026: set up through the tunnel, token in SOPS, switching on and off tested, old key and sudo rule gone
 - [ ] 5.6 OpenClaw through Signal: connect Signal to the OpenClaw gateway on the cloud VM, so the assistant is reachable without the Luna Dashboard. On the gateway, remove the v1 Pi's device and replace the old gateway token ([secrets.md](secrets.md#openclaw-cloud-vm))
 
 **Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.

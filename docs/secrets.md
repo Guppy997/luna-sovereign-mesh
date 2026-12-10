@@ -26,6 +26,20 @@ Touch the YubiKey when it blinks. No output means it worked. `jq -Rs .` turns th
 
 Do not copy commands from a chat or a web page while a value sits in the clipboard: copying the command replaces the value.
 
+## Changing a value on the running Pi
+
+Argo CD does not read `clusters/dev/secrets/`, and repo-sync only moves the clone. A value reaches the cluster when `bootstrap.sh` runs, or by hand. After the pull request is merged, log in as root on the Pi in your own terminal and run (the assistant never runs `sops -d`, ADR 0002):
+
+```bash
+cd /home/aaron/luna-sovereign-mesh
+runuser -u aaron -- git -c credential.helper= pull -q --ff-only
+runuser -u aaron -- git log --oneline -1      # the merge of your pull request
+SOPS_AGE_KEY_FILE=/root/.config/sops/age/keys.txt \
+  sops -d clusters/dev/secrets/<file>.yaml | k3s kubectl apply -f -
+```
+
+The value goes from `sops` straight into `kubectl`; the only output is `secret/<name> configured`. The External Secrets Operator copies it into the app's namespace within five minutes (`refreshInterval`). Apps that read it as an environment variable see it only after a restart: delete their pods (`k3s kubectl -n <namespace> delete pod <pod>`). Do not use `rollout restart`, which Argo CD reports as a difference.
+
 ## Passwords and keys
 
 "Generator" means the Vaultwarden password generator. Use letters and digits only where a value ends up inside a URL (the database passwords), so that no character needs escaping.

@@ -12,12 +12,11 @@ data:
   configuration.yaml: |
     default_config:
 
-    # Tailscale Serve (Port 10010) leitet von 127.0.0.1 weiter
-    http:
-      use_x_forwarded_for: true
-      trusted_proxies:
-        - 127.0.0.1
-        - ::1
+    # Kein http:-Block: Home Assistant 2026.x pflegt die HTTP-Einstellungen in
+    # .storage/http und übernimmt einen Block von hier nur als "pending", bis er
+    # in der Oberfläche gespeichert wird. Reverse Proxy für Tailscale Serve
+    # (127.0.0.1) daher bei der Ersteinrichtung in der Oberfläche setzen:
+    # docs/homeassistant.md, "First setup".
 
     frontend:
       themes: !include_dir_merge_named themes

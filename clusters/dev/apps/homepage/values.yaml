@@ -55,8 +55,10 @@ env:
         key: key
         optional: true
   # Home-Assistant Long-Lived-Token fürs KI-Server-Widget (Jarvis an/aus).
-  # ExternalSecret homeassistant-token-es → Secret homeassistant-token
-  # (Master-Secret liegt manuell in der external-secrets-ns, NICHT in Git).
+  # ExternalSecret homeassistant-token-es → Secret homeassistant-token. Quelle:
+  # clusters/dev/secrets/external-secrets-homeassistant-token.yaml (SOPS); eine
+  # Änderung kommt von Hand auf den Pi (docs/secrets.md) und wirkt erst nach
+  # einem neuen Pod, weil Homepage den Wert als Umgebungsvariable liest.
   - name: HOMEPAGE_VAR_HASS_TOKEN
     valueFrom:
       secretKeyRef:

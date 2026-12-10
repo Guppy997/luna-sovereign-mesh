@@ -10,6 +10,23 @@ Home Assistant runs in the cluster ([`clusters/dev/apps/homeassistant/`](../clus
 - **Configuration** lives on the volume `homeassistant-config` and goes into the backup. The base configuration in the ConfigMap `homeassistant-seed` is copied only on the very first start; after that `configuration.yaml` belongs to Home Assistant. Integrations, devices and automations are set up in the web interface.
 - **Updates:** the image is pinned by version and digest. Renovate proposes new versions and never merges them on its own, because Home Assistant releases have breaking changes.
 
+## First setup
+
+Home Assistant 2026.x keeps its HTTP settings in its own storage (`.storage/http`), not in `configuration.yaml`. A fresh instance does not trust Tailscale Serve yet, so every request through port 10010 gets `400: Bad Request`, and the log says "A request from a reverse proxy was received from 127.0.0.1, but your HTTP integration is not set-up for reverse proxies". A restart does not change that; the setting has to be saved in the web interface. The seed therefore has no `http:` block.
+
+The first setup runs through an SSH tunnel, which reaches Home Assistant without a proxy header (port 8123 is closed to the LAN). In your own terminal on the laptop, one YubiKey touch:
+
+```bash
+ssh -N -L 8123:127.0.0.1:8123 root@<pi>.<tailnet>.ts.net   # keep it open; it prints nothing
+```
+
+1. Open `http://localhost:8123`. Create the owner account with a new vault entry (user name and generated password, URL `https://<pi>.<tailnet>.ts.net:10010`), set the location, leave analytics off.
+2. Settings → System → Network → **HTTP server** → Reverse proxy: switch on "Trust X-Forwarded-For" and add one trusted proxy, `127.0.0.1/32` (Tailscale Serve connects from there). **Save** restarts Home Assistant. Save does nothing if the form did not change.
+3. Stop the tunnel with Ctrl+C. `https://<pi>.<tailnet>.ts.net:10010` now answers, and the vault fills in the login.
+4. Profile → Security → long-lived access token `homepage-v2`. Copy it into the vault before closing the dialog; it is shown once. Enter it into `external-secrets-homeassistant-token.yaml` with `sops set` (length 183), open a pull request, and after the merge bring it onto the running Pi ([secrets.md](secrets.md#changing-a-value-on-the-running-pi)). Homepage and the Jarvis page read it as an environment variable, so delete their pods afterwards.
+
+A restore brings the setting back with the data, so these steps are only needed for a fresh Home Assistant.
+
 ## Switching the AI server on and off
 
 The switch "KI-Server" sends Wake-on-LAN to switch it on. To switch it off, Home Assistant logs in over SSH with its own key and runs `poweroff`.
