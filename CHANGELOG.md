@@ -8,6 +8,8 @@ history and in the [incident postmortems](docs/incidents/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-11
+
 v2.0: the Pi rebuilt on Ubuntu 26.04 LTS with new credentials, post-quantum encryption, hardware keys for root,
 every app in the cluster and a rebuild with one command. The plan and its state: [docs/v2-plan.md](docs/v2-plan.md);
 the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
@@ -334,5 +336,6 @@ The setup as it ran on Ubuntu 24.04 until the switch to v2.0.
   from it, and the IngressRoutes match on that header. Restricted clients therefore only get direct ports.
 - The Pi-hole web interface now requires a password.
 
-[Unreleased]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Guppy997/luna-sovereign-mesh/releases/tag/v1.0.0
