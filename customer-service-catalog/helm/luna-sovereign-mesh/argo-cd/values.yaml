@@ -16,6 +16,11 @@ bootstrapValues:
       name: "luna-sovereign-mesh-dev"
       namespace: argocd
       description: "luna-sovereign-mesh-dev project"
+      # Ohne Liste erlaubt Argo CD nur das Repo aus dem Repo-Secret (projektgebunden).
+      # Homepage holt ihr Chart direkt aus dem Helm-Repo (clusters/dev/apps/homepage)
+      sourceRepos:
+        - "https://github.com/Guppy997/luna-sovereign-mesh.git"
+        - "https://jameswynn.github.io/helm-charts"
       orphanedResources:
         warn: false
         ignore:
@@ -87,17 +92,17 @@ namespace:
     stage: "dev"
 inClusterName: luna-sovereign-mesh
 inClusterSecretLabels:
-## Hub labels
+## Hub labels (Quelle ist config.yaml; bootstrap.sh setzt sie danach am Cluster-Secret)
   argocd: "disabled"
   cert-manager: "enabled"
   external-dns: "disabled"
   external-secrets: "enabled"
   homer-dashboard: "enabled"
-  kube-prometheus-stack: "enabled"
+  kube-prometheus-stack: "disabled"
   kyverno: "enabled"
   kyverno-policies: "enabled"
-  kyverno-policy-reporter: "enabled"
-  loki: "enabled"
+  kyverno-policy-reporter: "disabled"
+  loki: "disabled"
   longhorn: "disabled"
   metallb: "disabled"
   metrics-server: "disabled"
@@ -127,10 +132,26 @@ argo-cd:
       ingressClassName: traefik
       tls: false
   configs:
+    # Anmeldung mit Pocket ID; der lokale admin bleibt als Notfallzugang.
+    # Das Client-Secret liegt im Secret argocd-oidc (App argocd-oidc, aus SOPS).
+    # Wirkt erst nach kubara bootstrap (host/scripts/argo-upgrade.sh mit FORCE=1).
+    cm:
+      url: https://raspberrypi-1.tailddc8f7.ts.net:10001/argocd
+      oidc.config: |
+        name: Pocket ID
+        issuer: https://id.tailddc8f7.ts.net
+        clientID: argocd
+        clientSecret: $argocd-oidc:clientSecret
+        requestedScopes: ["openid", "profile", "email", "groups"]
+        enablePKCEAuthentication: true
     rbac:
       policy.default: role:readonly
+      # Gruppe luna_admins aus Pocket ID ist admin. Der Claim groups trägt den
+      # technischen Namen der Gruppe, nicht den Anzeigenamen.
+      scopes: "[groups]"
       policy.csv: |
         g, Guppy997:luna-team, role:admin
+        g, luna_admins, role:admin
     params:
       server.rootpath: /argocd
       server.basehref: /argocd

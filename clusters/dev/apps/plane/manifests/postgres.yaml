@@ -1,18 +1,3 @@
-# Daten von Postgres 16 — seit der Migration auf 18 (2026-10-04, Dump/Restore)
-# nicht mehr eingebunden, bleibt als Rückweg stehen. Entfernen, sobald 18 eine
-# Weile stabil läuft.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: postgresql-data
-  namespace: plane
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 5Gi
----
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -122,10 +107,19 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          # Start und Crash-Recovery dauern unter Last (erster Rollout, Pi
+          # ausgelastet) länger als die Liveness-Probe erlaubt: ohne startupProbe
+          # wird Postgres mitten im Hochfahren getötet (Exit 137) und beginnt von
+          # vorn. Bis zu 10 min Zeit, danach greift die Liveness-Probe.
+          startupProbe:
+            exec:
+              command: [pg_isready, -U, plane, -d, plane]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
           livenessProbe:
             exec:
               command: [pg_isready, -U, plane, -d, plane]
-            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 5
@@ -138,7 +132,7 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 256Mi
+              memory: 64Mi
             limits:
               memory: 1Gi
           volumeMounts:

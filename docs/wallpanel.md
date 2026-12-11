@@ -37,9 +37,10 @@ For personal devices this does not matter, as they may reach every port anyway.
 
 ```jsonc
 "hosts": {
-	"raspberrypi-1": "100.113.125.35",
-	"lern-pwa":      "100.116.194.103",
-	"fitness-pwa":   "100.74.14.94",
+	"lern-pwa":    "<tailnet address>",
+	"fitness-pwa": "<tailnet address>",
+	"ausrichtung": "<tailnet address>",
+	"pocket-id":   "<tailnet address>",
 },
 "tagOwners": {
 	"tag:wallpanel": ["autogroup:admin"],
@@ -48,20 +49,24 @@ For personal devices this does not matter, as they may reach every port anyway.
 	{
 		"action": "accept",
 		"src":    ["tag:wallpanel"],
-		"dst":    ["raspberrypi-1:10012,10010,10002,10013,10003", "lern-pwa:443", "fitness-pwa:443"],
+		"dst":    ["tag:pi:10012,10010,10002,10013,10003", "lern-pwa:443", "fitness-pwa:443"],
 	},
 ],
 "tests": [
 	{
 		"src":    "tag:wallpanel",
-		"accept": ["raspberrypi-1:10012", "raspberrypi-1:10013", "lern-pwa:443"],
-		"deny":   ["raspberrypi-1:10001", "raspberrypi-1:10006", "raspberrypi-1:22"],
+		"accept": ["tag:pi:10012", "tag:pi:10013", "lern-pwa:443"],
+		"deny":   ["tag:pi:10001", "tag:pi:10006", "tag:pi:22", "tag:pi:8123", "ausrichtung:443", "pocket-id:443"],
 	},
 ],
 ```
 
-Tagged devices do not expire, so the panel keeps its key. The Pi is still a user device and does
-expire: disable key expiry for `raspberrypi-1`, or the panel goes dark with it.
+Tagged devices do not expire, so the panel keeps its key. The Pi is tagged as well
+(`tag:pi`, [disaster-recovery.md](disaster-recovery.md#tailscale-oauth-client-for-the-pi-once)), so
+neither expires. The policy names the Pi only by its tag, never by address: its tailnet address changes
+with every rebuild. The sidecars keep theirs as long as their `<app>-ts-state` volume exists; if one is
+registered anew, put its new address (`tailscale status`) into `hosts`. Tailscale runs the `tests` on
+every save and refuses a policy that fails one.
 
 ## Secrets on the panel
 

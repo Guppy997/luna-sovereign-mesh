@@ -1,0 +1,13 @@
+# Welche eigenen Apps der Bootstrap ausrollt (ADR 0005: Kern zuerst).
+# Eine Zeile = eine Stufe: Der Bootstrap rollt Zeile für Zeile aus, wartet jeweils,
+# bis die Apps bereit sind, und startet die nächste Stufe erst auf einem ruhigen Knoten.
+# Eine App zuschalten: Zeile ergänzen, mergen, auf dem Pi `./bootstrap.sh cluster`.
+# Vorher das Budget prüfen (docs/adr/0005-core-first-on-8-gb.md).
+ntfy pocket-id vaultwarden argocd-oidc ai-access automation
+homepage lern-pwa fitness-pwa ausrichtung beszel
+affine
+homeassistant
+plane
+
+# Noch nicht aktiv:
+# monitoring-alerts   # braucht kube-prometheus-stack: enabled in config.yaml

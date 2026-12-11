@@ -1,0 +1,29 @@
+# SQLite-Datenbank des Backends. Beim Neuaufbau kommt der Inhalt aus dem Backup.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lern-pwa-data
+  namespace: lern-pwa
+  labels:
+    app.kubernetes.io/part-of: lern-pwa
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Zustand des Tailscale-Knotens: einmal angemeldet, bleibt der Hostname lern-pwa.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lern-pwa-ts-state
+  namespace: lern-pwa
+  labels:
+    app.kubernetes.io/part-of: lern-pwa
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 50Mi

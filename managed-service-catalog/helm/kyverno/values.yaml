@@ -1,3 +1,4 @@
+# Requests: gemessener Verbrauch (v1 und VM) plus etwa 30 % (ADR 0005). Limits lassen Platz für Startspitzen.
 ---
 namespace: {}
 kyverno:
@@ -33,7 +34,7 @@ kyverno:
       resources:
         requests:
           cpu: 50m
-          memory: 384Mi
+          memory: 144Mi
         limits:
           memory: 384Mi
     serviceMonitor:
@@ -42,7 +43,7 @@ kyverno:
     resources:
       requests:
         cpu: 50m
-        memory: 128Mi
+        memory: 112Mi
       limits:
         memory: 128Mi
     serviceMonitor:
@@ -51,7 +52,7 @@ kyverno:
     resources:
       requests:
         cpu: 50m
-        memory: 128Mi
+        memory: 96Mi
       limits:
         memory: 128Mi
     serviceMonitor:

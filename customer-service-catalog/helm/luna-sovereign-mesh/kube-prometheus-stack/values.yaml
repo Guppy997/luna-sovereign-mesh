@@ -238,11 +238,16 @@ kube-prometheus-stack:
     # und Kyverno würde ihn ablehnen.
     testFramework:
       enabled: false
+    # 384Mi statt 256Mi: Im Betrieb braucht Grafana 13 auf v1 ~230Mi (Heap ~150Mi
+    # plus Dateicache für das große Binary). Der erste Start (Datenbank anlegen,
+    # Dashboards in den Unified Storage übernehmen und indexieren) braucht mehr.
+    # Mit 256Mi stand Grafana im VM-Neuaufbau dauerhaft am Limit, las sein Binary
+    # immer wieder neu und lief in Timeouts (Load über 20, Kyverno ohne Endpunkte).
     resources:
       requests:
-        memory: 100Mi
+        memory: 200Mi
       limits:
-        memory: 256Mi
+        memory: 384Mi
     # Kein eigener env.GOMEMLIMIT mehr (war 192MiB, gesetzt 2026-07-14 gegen
     # RSS-Wachstum auf ~300Mi): Der grafana-Subchart setzt GOMEMLIMIT inzwischen
     # SELBST automatisch aus resources.limits.memory (templates/_pod.tpl, kein
@@ -253,10 +258,15 @@ kube-prometheus-stack:
     # Unknown für ALLE Resources (entdeckt 2026-07-16 beim KubeAPIDown-Fix).
     service:
       type: ClusterIP
+    # Notfall-Admin (Passwort im Vault): bleibt, falls Pocket ID ausfällt
     admin:
       existingSecret: grafana-admin-credentials
       userKey: admin-user
       passwordKey: admin-password
+    # Client-Secret für Pocket ID als GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET (SOPS-Datei
+    # external-secrets-grafana-oidc.yaml; bis Phase 5.4 ein Platzhalter)
+    envFromSecrets:
+      - name: grafana-oidc
     serviceMonitor:
       labels:
         monitoring.instance: luna-sovereign-mesh-dev
@@ -272,6 +282,25 @@ kube-prometheus-stack:
         domain: raspberrypi-1.tailddc8f7.ts.net
         root_url: "https://raspberrypi-1.tailddc8f7.ts.net:10001/grafana/"
         serve_from_sub_path: true
+      # Anmeldung mit Pocket ID (Passkey auf dem YubiKey). Admin nur für die Gruppe
+      # luna_admins (technischer Name in Pocket ID, nicht der Anzeigename); wer nicht
+      # drin ist, kommt nicht rein (role_attribute_strict).
+      # Pocket ID bietet Discovery, Grafana nutzt sie hier nicht: Endpunkte von Hand.
+      auth.generic_oauth:
+        enabled: true
+        name: Pocket ID
+        client_id: grafana
+        allow_sign_up: true
+        auto_login: false
+        use_pkce: true
+        scopes: openid email profile groups
+        auth_url: https://id.tailddc8f7.ts.net/authorize
+        token_url: https://id.tailddc8f7.ts.net/api/oidc/token
+        api_url: https://id.tailddc8f7.ts.net/api/oidc/userinfo
+        login_attribute_path: preferred_username
+        email_attribute_path: email
+        role_attribute_path: contains(groups[*], 'luna_admins') && 'Admin' || ''
+        role_attribute_strict: true
       feature_toggles:
         kubernetesClientDashboardsFolders: false
         unifiedStorageDashboards: false
@@ -325,6 +354,10 @@ externalSecrets:
       secretStoreRef: luna-sovereign-mesh-dev
       dataFrom:
         - remoteKey: grafana-credentials
+    grafana-oidc:
+      secretStoreRef: luna-sovereign-mesh-dev
+      dataFrom:
+        - remoteKey: grafana-oidc
 
 namespace:
   labels:

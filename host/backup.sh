@@ -30,14 +30,16 @@ LOG="$BACKUP_ROOT/backup.log"
 RETENTION_DAYS=14
 K3S_STORAGE="/var/lib/rancher/k3s/storage"
 KUBECTL="/usr/local/bin/kubectl"
-NTFY="http://10.43.235.81/luna-alerts"   # ntfy ClusterIP (gepinnt, s. project-luna)
+# shellcheck source=../config/site.env
+. "$(dirname "$(readlink -f "$0")")/../config/site.env"
+NTFY="$NTFY_URL"
 
-# Recovery-Key: Privatteil liegt NICHT auf dem Pi (Aaron hält ihn offline).
-# Zusätzlich als Zweit-Empfänger der SOPS-age-Key, damit ein Restore auf einem
-# intakten Pi ohne Griff zum Passwortmanager funktioniert.
-AGE_RECOVERY="age16ggvcgzy0n6mkdgx2x9rmqmfe8r8gjjgshknkxdv6df9h4c73das7vcwhp"
-AGE_SOPS="age1dsnr0ejf7acutf5cqa9nj22a6ga7pdu8ph9dw5ymwnerx2t63uas56sua9"
-SOPS_KEY="/home/aaron/.config/sops/age/keys.txt"
+# Empfänger aus dem Repo (keys/recipients/): Pi-Schlüssel und Papier-Schlüssel, beide
+# post-quantum (ML-KEM-768 + X25519). Die YubiKeys erreichen die Backups über den
+# Pi-Schlüssel (keys/pi-identity.yubikeys.age). Sie stehen hier nicht direkt drin, weil age
+# Plugin-Empfänger nicht mit post-quantum Empfängern in einer Datei mischt.
+KEYS_DIR="$(dirname "$(readlink -f "$0")")/../keys/recipients"
+AGE_RECIPIENTS=("$KEYS_DIR/pi.txt" "$KEYS_DIR/recovery.txt")
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG"; }
 
@@ -54,7 +56,7 @@ on_error() {
 trap on_error ERR
 
 # age-verschlüsselt von stdin → $1
-enc_to() { age -r "$AGE_RECOVERY" -r "$AGE_SOPS" -o "$1"; }
+enc_to() { age -R "${AGE_RECIPIENTS[0]}" -R "${AGE_RECIPIENTS[1]}" -o "$1"; }
 
 # Staging auf der SSD statt auf dem exFAT-Stick: dort gibt es keine Rechte,
 # ein Klartext-Zwischenstand wäre für jeden lesbar. mktemp legt 0700 an.
@@ -81,7 +83,7 @@ pvc_path() {  # $1=namespace $2=pvc-name
 }
 
 # Konsistenter SQLite-Snapshot statt Dateikopie.
-# Alle drei SQLite-DBs hier (vaultwarden, lern-pwa, fitness-pwa) laufen im
+# Alle SQLite-DBs hier (Vaultwarden, die PWAs, Home Assistant) laufen im
 # WAL-Modus. Ein rsync/tar kopiert db, -wal und -shm zu drei verschiedenen
 # Zeitpunkten — schreibt die App dazwischen, passt der WAL nicht mehr zur
 # Basisdatei und der Restore ist im besten Fall veraltet, im schlechtesten
@@ -139,9 +141,6 @@ enc_pvc affine affine-storage affine-storage
 log "MinIO / Plane-Uploads (verschlüsselt)..."
 enc_pvc plane minio-data minio-data
 
-log "Beaver Habits (verschlüsselt)..."
-enc_pvc beaverhabits beaverhabits-data beaverhabits-data
-
 # Vaultwarden enthält rsa_key.pem + Passwort-Hashes → verschlüsselt ablegen.
 # db.sqlite3 kommt als konsistenter Snapshot dazu, der Rest (attachments, sends,
 # rsa_key.pem) per rsync in ein Staging-Verzeichnis.
@@ -156,31 +155,48 @@ else
   notify default "Pi-Backup: PVC fehlt" "vaultwarden-data nicht gefunden"
 fi
 
-# ── Docker-/Host-Anwendungen ──────────────────────────────────────────────────
-# Die drei PWAs folgen demselben Muster: data/ ohne die Live-DB kopieren, dazu
-# ein konsistenter SQLite-Snapshot, alles zusammen verschlüsselt.
-# (Fitness-PWA fehlte in BEIDEN alten Skripten komplett, ergänzt 2026-07-26.)
-backup_pwa() {  # $1=name $2=db-dateiname
-  local stage
+# ── Apps im Cluster mit SQLite ────────────────────────────────────────────────
+# Die drei PWAs folgen demselben Muster: das Daten-Volume ohne die Live-DB
+# kopieren, dazu ein konsistenter SQLite-Snapshot, alles zusammen verschlüsselt.
+# Das Volume ist im Pod dort eingehängt, wo früher data/ lag (/app/data), die DB
+# liegt also im Wurzelverzeichnis des Volumes; Archivnamen wie in v1.
+# Nicht gesichert: die *-ts-state-Volumes. Den Tailscale-Zustand stellt der
+# OAuth-Client beim nächsten Start neu her.
+backup_pwa() {  # $1=name (Namespace, Archiv) $2=db-dateiname
+  local src stage
   log "$1 SQLite (verschlüsselt)..."
+  if ! src=$(pvc_path "$1" "$1-data"); then
+    log "  WARNUNG: PVC $1/$1-data nicht auflösbar — übersprungen"
+    notify default "Pi-Backup: PVC fehlt" "$1/$1-data nicht gefunden, nicht gesichert"
+    return 0
+  fi
   stage=$(mktemp -d -p "$STAGE_ROOT")
-  rsync -rlt --no-o --no-g --no-perms --exclude="$2*" "/home/aaron/$1/data/" "$stage/"
-  backup_sqlite "/home/aaron/$1/data/$2" "$stage/$2"
+  rsync -rlt --no-o --no-g --no-perms --exclude="$2*" "$src/" "$stage/"
+  backup_sqlite "$src/$2" "$stage/$2"
   enc_stage "$stage" "$1"
 }
 backup_pwa lern-pwa lern.sqlite
 backup_pwa fitness-pwa fitness.sqlite
 backup_pwa ausrichtung ausrichtung.sqlite
+# Pocket ID: gleiche Form (SQLite + Uploads auf pocket-id-data). Lesbar nur mit dem
+# ENCRYPTION_KEY aus SOPS, der deshalb nie ohne Rotation geändert wird.
+backup_pwa pocket-id pocket-id.db
 
 log "Home Assistant Config (verschlüsselt)..."
-stage=$(mktemp -d -p "$STAGE_ROOT")
-rsync -rlt --no-o --no-g --no-perms --exclude='*.log*' --exclude='.storage/*.corrupt*' \
-  --exclude='home-assistant_v2.db*' \
-  /home/aaron/homeassistant/config/ "$stage/"
-# Recorder-DB ebenfalls WAL-Modus (4 MB WAL bei 2 MB Basisdatei)
-backup_sqlite /home/aaron/homeassistant/config/home-assistant_v2.db \
-  "$stage/home-assistant_v2.db"
-enc_stage "$stage" homeassistant
+if ha=$(pvc_path homeassistant homeassistant-config); then
+  stage=$(mktemp -d -p "$STAGE_ROOT")
+  rsync -rlt --no-o --no-g --no-perms --exclude='*.log*' --exclude='.storage/*.corrupt*' \
+    --exclude='home-assistant_v2.db*' \
+    "$ha/" "$stage/"
+  # Recorder-DB ebenfalls WAL-Modus; fehlt sie (erster Start), gibt es nichts zu sichern
+  if [ -f "$ha/home-assistant_v2.db" ]; then
+    backup_sqlite "$ha/home-assistant_v2.db" "$stage/home-assistant_v2.db"
+  fi
+  enc_stage "$stage" homeassistant
+else
+  log "  WARNUNG: PVC homeassistant/homeassistant-config nicht auflösbar — übersprungen"
+  notify default "Pi-Backup: PVC fehlt" "homeassistant-config nicht gefunden"
+fi
 
 # Pi-hole: kritischster Dienst — DNS-Upstream für LAN, Tailnet UND Cluster
 log "Pi-hole Config + Gravity (verschlüsselt)..."
@@ -194,16 +210,8 @@ log "K8s-Secrets (verschlüsselt)..."
 $KUBECTL get secrets -A --field-selector type!=kubernetes.io/service-account-token -o yaml \
   | enc_to "$DEST/k8s-secrets.yaml.age"
 
-# SOPS-age-Key: NUR an den Recovery-Key adressiert. An seinen eigenen Public Key
-# verschlüsselt wäre er als Recovery-Artefakt wertlos (zum Entschlüsseln bräuchte
-# man genau den Key, der drin steckt).
-log "SOPS-age-Key (nur an Recovery-Key)..."
-if [ -f "$SOPS_KEY" ]; then
-  age -r "$AGE_RECOVERY" -o "$DEST/sops-age-key.txt.age" < "$SOPS_KEY"
-else
-  log "  WARNUNG: $SOPS_KEY nicht gefunden"
-  notify default "Pi-Backup: SOPS-Key fehlt" "$SOPS_KEY nicht vorhanden"
-fi
+# Der Pi-Schlüssel wird nicht mehr mitgesichert: er liegt verschlüsselt im Repo
+# (keys/pi-identity.*.age, ADR 0003).
 
 # ── Aufräumen ─────────────────────────────────────────────────────────────────
 # Erst NACH dem erfolgreichen Lauf: ein Abbruch oben soll nie dazu führen, dass

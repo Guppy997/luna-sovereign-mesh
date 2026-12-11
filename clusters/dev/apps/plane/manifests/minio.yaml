@@ -47,10 +47,10 @@ spec:
         fsGroup: 1000
       containers:
         - name: minio
-          image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-          # MinIO veröffentlicht keine Images mehr auf Docker Hub (Pull liefert
-          # "repository does not exist"). Nur das lokal gecachte Image nutzen —
-          # mit Always startet der Pod nach einem Neustart nicht mehr.
+          # MinIO veröffentlicht keine freien Images mehr (Docker Hub: "repository
+          # does not exist", quay.io: nur mit Login). Chainguard baut MinIO frei,
+          # aber nur als latest — deshalb per Digest gepinnt.
+          image: cgr.dev/chainguard/minio:latest@sha256:3afa53f93cbc0f3301d3d0fb455a66462b0195f0010d587c2f589dcec0a6627e
           imagePullPolicy: IfNotPresent
           args: [server, /data, --console-address, ":9001"]
           env:
@@ -89,7 +89,7 @@ spec:
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 112Mi
             limits:
               memory: 256Mi
           volumeMounts:
@@ -127,17 +127,14 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
-      containers:
-        - name: mc
-          image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+      # Das Chainguard-Image hat keine Shell: Zugang über MC_HOST_local (die
+      # Schlüssel sind nur Buchstaben und Ziffern, passen also in die URL),
+      # erst Bucket anlegen (Init), dann öffentlich lesbar machen.
+      initContainers:
+        - name: mc-mb
+          image: cgr.dev/chainguard/minio-client:latest@sha256:56fc06cf128a1398407497cadae256989dd244e2d15865cf81fc3c7aa06e3356
           imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - |
-              mc alias set local http://minio:9000 $MINIO_ROOT_USER $MINIO_ROOT_PASSWORD
-              mc mb --ignore-existing local/uploads
-              mc anonymous set download local/uploads
+          args: [mb, --ignore-existing, local/uploads]
           env:
             - name: MINIO_ROOT_USER
               valueFrom:
@@ -149,6 +146,10 @@ spec:
                 secretKeyRef:
                   name: plane-secrets
                   key: minio-secret-key
+            - name: MC_HOST_local
+              value: http://$(MINIO_ROOT_USER):$(MINIO_ROOT_PASSWORD)@minio:9000
+            - name: MC_CONFIG_DIR
+              value: /tmp/.mc
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -163,10 +164,40 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: mc-config
-              mountPath: /root
+      containers:
+        - name: mc
+          image: cgr.dev/chainguard/minio-client:latest@sha256:56fc06cf128a1398407497cadae256989dd244e2d15865cf81fc3c7aa06e3356
+          imagePullPolicy: IfNotPresent
+          args: [anonymous, set, download, local/uploads]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: plane-secrets
+                  key: minio-access-key
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: plane-secrets
+                  key: minio-secret-key
+            - name: MC_HOST_local
+              value: http://$(MINIO_ROOT_USER):$(MINIO_ROOT_PASSWORD)@minio:9000
+            - name: MC_CONFIG_DIR
+              value: /tmp/.mc
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: tmp
-          emptyDir: {}
-        - name: mc-config
           emptyDir: {}

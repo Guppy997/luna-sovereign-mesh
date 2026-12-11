@@ -2,7 +2,7 @@
 # daher Image-Pin hier statt Chart-Bump
 image:
   repository: ghcr.io/gethomepage/homepage
-  tag: v2.8.0
+  tag: v2.9.1
 
 enableRbac: true
 
@@ -55,8 +55,10 @@ env:
         key: key
         optional: true
   # Home-Assistant Long-Lived-Token fürs KI-Server-Widget (Jarvis an/aus).
-  # ExternalSecret homeassistant-token-es → Secret homeassistant-token
-  # (Master-Secret liegt manuell in der external-secrets-ns, NICHT in Git).
+  # ExternalSecret homeassistant-token-es → Secret homeassistant-token. Quelle:
+  # clusters/dev/secrets/external-secrets-homeassistant-token.yaml (SOPS); eine
+  # Änderung kommt von Hand auf den Pi (docs/secrets.md) und wirkt erst nach
+  # einem neuen Pod, weil Homepage den Wert als Umgebungsvariable liest.
   - name: HOMEPAGE_VAR_HASS_TOKEN
     valueFrom:
       secretKeyRef:
@@ -81,7 +83,7 @@ securityContext:
 resources:
   requests:
     cpu: 10m
-    memory: 128Mi
+    memory: 160Mi
   limits:
     memory: 256Mi
 
@@ -133,19 +135,6 @@ config:
 
   services:
     - Anwendungen:
-        - Beaver Habits:
-            href: https://raspberrypi-1.tailddc8f7.ts.net:10009
-            description: Habit Tracker (täglich, PWA)
-            icon: mdi-check-circle-outline-#22c55e
-            namespace: beaverhabits
-            app: beaverhabits
-            siteMonitor: http://beaverhabits.beaverhabits.svc.cluster.local:8080
-        - Luna Dashboard:
-            href: https://luna-pwa.tailddc8f7.ts.net
-            description: KI-Mitarbeiterin (OpenClaw)
-            icon: mdi-robot-#7c3aed
-            namespace: luna-pwa
-            app: luna-pwa
         - Plane:
             href: https://raspberrypi-1.tailddc8f7.ts.net:10005
             description: Projektmanagement (Jira-Alternative)
@@ -171,17 +160,17 @@ config:
             href: https://lern-pwa.tailddc8f7.ts.net
             description: Fokus-Timer & Lernprojekte
             icon: si-pwa-#5a0fc8
-            siteMonitor: https://lern-pwa.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.lern-pwa.svc.cluster.local:8080/api/health
         - Fitness-Tracker:
             href: https://fitness-pwa.tailddc8f7.ts.net
             description: Tägliche Einheit & Gym-Rotation
             icon: mdi-dumbbell-#10b981
-            siteMonitor: https://fitness-pwa.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.fitness-pwa.svc.cluster.local:8080/api/health
         - Ausrichtung:
             href: https://ausrichtung.tailddc8f7.ts.net
             description: Persönliche Reflexion
             icon: mdi-compass-outline-#d97706
-            siteMonitor: https://ausrichtung.tailddc8f7.ts.net/api/health
+            siteMonitor: http://frontend.ausrichtung.svc.cluster.local:8080/api/health
         - Home Assistant:
             href: https://raspberrypi-1.tailddc8f7.ts.net:10010
             description: Smart Home Steuerung
@@ -194,7 +183,10 @@ config:
             href: https://open-claw.tailddc8f7.ts.net/
             description: OpenClaw Control (Oracle, via Tailscale)
             icon: oracle.png
-            siteMonitor: https://open-claw.tailddc8f7.ts.net
+            # Der Pi (tag:pi) darf beim OpenClaw-Server nur aufs Gateway (18789),
+            # nicht auf 443 (Tailscale-Policy, Regel 2b). Das Gateway antwortet
+            # dort ohne Token mit der Control UI.
+            siteMonitor: http://open-claw.tailddc8f7.ts.net:18789
 
     - Infrastruktur:
         - Jarvis (KI-Server):

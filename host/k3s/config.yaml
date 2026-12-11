@@ -1,2 +1,16 @@
 disable:
   - traefik
+
+# Der Knoten schützt sich selbst (ADR 0005). Ohne diese Zeilen gilt der ganze RAM
+# als verteilbar, und bei Speichermangel wird kein Pod geräumt.
+#   kube-reserved    für k3s selbst: API-Server, Datenbank, Controller, kubelet,
+#                    containerd (gemessen 2,0 bis 2,1 GB)
+#   system-reserved  für das übrige System: Tailscale, Pi-hole, Unbound, journald
+#   eviction-hard    unter 500 MiB frei räumt der kubelet Pods; die Schwellen für
+#                    die Platte sind die von k3s und müssen hier mit stehen, sonst
+#                    entfallen sie
+# Für Pods verteilbar: RAM − 2200 − 500 − 500 MiB, auf 8 GB etwa 4,7 GiB.
+kubelet-arg:
+  - kube-reserved=memory=2200Mi
+  - system-reserved=memory=500Mi
+  - eviction-hard=memory.available<500Mi,nodefs.available<5%,imagefs.available<5%

@@ -2,12 +2,15 @@
 [Unit]
 Description=Nach dem Boot per ntfy melden, ob alles wieder läuft
 Wants=network-online.target
-After=network-online.target k3s.service docker.service tailscaled.service
+After=network-online.target k3s.service tailscaled.service
 
 [Service]
-Type=oneshot
+# exec statt oneshot: Der Boot gilt als abgeschlossen, sobald das Skript gestartet
+# ist. Mit oneshot wartete multi-user.target bis zu 15 min auf den Bericht; so lange
+# meldete systemd "starting", und "cloud-init status --wait" (scripts/rebuild.sh) hing.
+Type=exec
 ExecStart=/home/aaron/luna-sovereign-mesh/host/scripts/boot-report.sh
-TimeoutStartSec=25min
+RuntimeMaxSec=25min
 
 [Install]
 WantedBy=multi-user.target

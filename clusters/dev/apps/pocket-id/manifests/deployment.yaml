@@ -1,0 +1,196 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocket-id
+  namespace: pocket-id
+  labels:
+    app.kubernetes.io/name: pocket-id
+    app.kubernetes.io/part-of: pocket-id
+spec:
+  replicas: 1
+  # Recreate: SQLite darf nie von zwei Pods gleichzeitig offen sein, und ein
+  # zweiter Tailscale-Knoten hieße "id-1" statt "id"
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pocket-id
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pocket-id
+        app.kubernetes.io/part-of: pocket-id
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532     # "nonroot" im distroless-Image
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pocket-id
+          # distroless: nur das Programm, keine Shell
+          image: ghcr.io/pocket-id/pocket-id:v2.19.3-distroless@sha256:6a0045a89b80fa6624c091786e7be132a4dde880ca64727a6b019c056b091982
+          env:
+            - name: TZ
+              value: Europe/Berlin
+            # Passkeys gelten nur für genau diese Adresse. Nie ändern, sonst sind
+            # die Passkeys auf beiden YubiKeys wertlos.
+            - name: APP_URL
+              value: https://id.tailddc8f7.ts.net
+            - name: ENCRYPTION_KEY_FILE
+              value: /secrets/encryption-key
+            # tailscale serve davor setzt X-Forwarded-For
+            - name: TRUST_PROXY
+              value: "true"
+            - name: ANALYTICS_DISABLED
+              value: "true"
+            # Neue Versionen schlägt Renovate vor
+            - name: VERSION_CHECK_DISABLED
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 1411
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            # Arbeitsverzeichnis /app: Datenbank und Uploads unter /app/data
+            - name: data
+              mountPath: /app/data
+            - name: encryption-key
+              mountPath: /secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+
+        # Eigener Tailscale-Knoten id.<tailnet>.ts.net. Passkeys sind an genau diese
+        # Adresse gebunden (APP_URL); ein eigener Knoten hängt nicht am Namen des Pi
+        # und übersteht jeden Neuaufbau. Gleiches Muster wie bei den PWAs.
+        # Userspace-Networking: kein /dev/net/tun, kein NET_ADMIN.
+        - name: tailscale
+          image: tailscale/tailscale@sha256:72c1e19e0aedca96b8533bbb0b4368564410ff20b17e53b804eb6c1f04a31be4
+          env:
+            - name: TS_OAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: tailscale-oauth
+                  key: client-secret
+            # Ein OAuth-Client-Secret gilt als Auth-Key, wenn Tags gesetzt sind.
+            # ephemeral=false: der Knoten bleibt nach einem Neustart bestehen.
+            - name: TS_AUTHKEY
+              value: "$(TS_OAUTH_SECRET)?ephemeral=false&preauthorized=true"
+            - name: TS_HOSTNAME
+              value: id
+            - name: TS_STATE_DIR
+              value: /var/lib/tailscale
+            # Leer: Zustand im Volume statt in einem k8s-Secret (kein RBAC nötig)
+            - name: TS_KUBE_SECRET
+              value: ""
+            - name: TS_SERVE_CONFIG
+              value: /config/serve.json
+            - name: TS_USERSPACE
+              value: "true"
+            - name: TS_EXTRA_ARGS
+              value: --advertise-tags=tag:pwa-sidecar
+            - name: TS_ENABLE_HEALTH_CHECK
+              value: "true"
+          securityContext:
+            # containerboot setzt die Rechte seines State-Verzeichnisses selbst,
+            # das gehört root (local-path). Nur dieser Container läuft als root,
+            # ohne Capabilities und mit schreibgeschütztem Dateisystem.
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            initialDelaySeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9002
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: ts-state
+              mountPath: /var/lib/tailscale
+            - name: ts-config
+              mountPath: /config
+              readOnly: true
+            - name: ts-tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pocket-id-data
+        - name: encryption-key
+          secret:
+            secretName: pocket-id
+            items:
+              - key: encryption-key
+                path: encryption-key
+        - name: tmp
+          emptyDir: {}
+        - name: ts-tmp
+          emptyDir: {}
+        - name: ts-state
+          persistentVolumeClaim:
+            claimName: pocket-id-ts-state
+        - name: ts-config
+          configMap:
+            name: pocket-id-ts-serve-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pocket-id-ts-serve-config
+  namespace: pocket-id
+  labels:
+    app.kubernetes.io/part-of: pocket-id
+data:
+  serve.json: |
+    {
+      "TCP": {
+        "443": { "HTTPS": true }
+      },
+      "Web": {
+        "${TS_CERT_DOMAIN}:443": {
+          "Handlers": {
+            "/": { "Proxy": "http://127.0.0.1:1411" }
+          }
+        }
+      }
+    }
