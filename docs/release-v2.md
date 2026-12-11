@@ -14,18 +14,21 @@ Plan about an hour on a day when the Pi has run quietly. Every step touches the 
 
 `main` will accept only signed commits (step 5). Until now, the commits on the laptop are not signed; only the merge commits GitHub creates are. Set up signing first, so that everything from step 2 on is signed.
 
-In your own terminal on the laptop:
+Git signs with `ssh-keygen`. The one macOS ships cannot use a security key, so Git has to call the one from Homebrew. It goes through the wrapper `~/.local/bin/ssh-keygen-sign`, which shows "YubiKey berühren" first, like the wrappers for `ssh` and `gh`; without it the key blinks with no notice and the signature fails if nobody touches it in time. Without the wrapper, set `gpg.ssh.program` to `/opt/homebrew/bin/ssh-keygen`.
+
+On the laptop:
 
 ```bash
 git config --global gpg.format ssh
+git config --global gpg.ssh.program ~/.local/bin/ssh-keygen-sign
 git config --global user.signingkey ~/.ssh/id_ed25519_sk_alltag
 git config --global commit.gpgsign true
 git config --global tag.gpgsign true
 ```
 
-On GitHub: Settings → SSH and GPG keys → New SSH key, key type **Signing Key**, with the content of `~/.ssh/id_ed25519_sk_alltag.pub`. Add the backup YubiKey's public key the same way, so signing still works when the daily key is lost. The commit email (`git config user.email`) must be one of your verified addresses on GitHub, otherwise GitHub does not show the commits as verified.
+On GitHub: Settings → SSH and GPG keys → New SSH key, key type **Signing Key**, once for each of the three public keys in `~/.ssh/` (`id_ed25519_sk_alltag.pub`, `id_ed25519_sk_yubikey1.pub`, `id_ed25519_sk_yubikey2.pub`). Then a commit signed with any key on either YubiKey shows as verified, also when the daily key is lost and `user.signingkey` points at another one. The commit email (`git config user.email`) must be one of your verified addresses on GitHub, otherwise GitHub does not show the commits as verified.
 
-From now on every commit asks for a touch.
+From now on every commit and tag asks for a touch.
 
 ## 2. Bring `main` into `v2` (6.3, part 1)
 
@@ -79,7 +82,7 @@ Then:
 
 GitHub → Settings → Rules → Rulesets → "main schützen": switch on **Require signed commits** and save. The ruleset already requires a pull request with the three checks and forbids force pushes and deleting `main`; secret scanning with push protection is already on. Do not switch on "Require linear history": the release merge and later merges of branches are merge commits.
 
-Switch it on only now: the pull request in step 3 brings 33 unsigned commits from before step 1, and the rule would have blocked it.
+Switch it on only now: the pull request in step 3 brings the unsigned commits from before step 1, and the rule would have blocked it.
 
 ## 6. Revoke the old credentials (6.1)
 

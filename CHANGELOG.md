@@ -238,7 +238,8 @@ the switch from v1: [docs/migration-v1-to-v2.md](docs/migration-v1-to-v2.md).
   take `main` into `v2` with `merge -s ours` (a plain merge would re-apply the revert of #104 and stopped with
   conflicts in 35 files), merge `v2` into `main` with a merge commit, tag and publish v2.0.0, run
   `switch-to-main.sh`, require signed commits on `main`, revoke the old credentials, and what follows two weeks
-  later.
+  later. Git signs through Homebrew's `ssh-keygen` (the one macOS ships cannot use a security key), behind a
+  wrapper that announces the touch; all three public keys go to GitHub as signing keys.
 
 ### Removed
 
