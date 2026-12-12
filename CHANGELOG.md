@@ -14,6 +14,9 @@ history and in the [incident postmortems](docs/incidents/).
   logs in through Pocket ID directly. The v1 Pi still had an old dex deployment, so the wait passed there; on the
   rebuilt Pi it does not exist, and the release switch (`switch-to-main.sh`) stopped right after Argo CD had
   rolled out.
+- **`switch-to-main.sh` checks only what the applications point at now.** Its final check also read the sync
+  history in `.status`, which still names `v2` after the switch, and reported all 19 applications as not on `main`
+  although they were.
 
 ## [2.0.0] - 2026-12-11
 
