@@ -13,9 +13,10 @@ history and in the [incident postmortems](docs/incidents/).
 - **The Beszel agent accepts the new hub.** It still carried the v1 hub's public key; Beszel on the rebuilt Pi
   started empty with a new key, so it showed no systems. The Pi is added again (host `10.42.0.1`, the bridge from
   the cluster to the host) and the agent has the new key.
-- **The Beszel widget on Homepage has a user and the right system.** A read-only Beszel user `homepage@luna.local`
-  (shared on the Pi's system) replaces the placeholders in `homepage-beszel-homepage-credentials.yaml`, and the
-  widget's `systemId` points at the system in the new Beszel instead of the v1 one.
+- **The Beszel tile on Homepage shows no stats widget any more.** Homepage's Beszel widget logs in only as a Beszel
+  superuser, a full admin of Beszel; a read-only user gets "No items returned". Rather than keep an admin login in
+  Homepage, the tile is a link with its health check, and the credentials file is gone. CPU and RAM stay in
+  Homepage's header through Kubernetes.
 - **Beszel logs in through Pocket ID.** The OIDC provider is set in Beszel's own database, as `docs/security.md`
   describes.
 
