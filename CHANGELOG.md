@@ -8,6 +8,10 @@ history and in the [incident postmortems](docs/incidents/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-12
+
+Fixes found on release day.
+
 ### Fixed
 
 - **`argo-upgrade.sh` no longer waits for `argocd-dex-server`.** dex has been disabled since June 2026; Argo CD
@@ -349,6 +353,7 @@ The setup as it ran on Ubuntu 24.04 until the switch to v2.0.
   from it, and the IngressRoutes match on that header. Restricted clients therefore only get direct ports.
 - The Pi-hole web interface now requires a password.
 
-[Unreleased]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/Guppy997/luna-sovereign-mesh/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Guppy997/luna-sovereign-mesh/releases/tag/v1.0.0
