@@ -74,12 +74,15 @@ every save and refuses a policy that fails one.
   OpenClaw token was removed for this reason (#26).
 - **Widget credentials stay server-side.** Homepage calls the APIs itself and sends only the results.
 - The Pi-hole widget reads an app password from the Secret `pihole-homepage-key` (namespace
-  `homepage`, created by hand, not in Git). The env var is `optional`, so Homepage starts without it:
+  `homepage`), SOPS-encrypted in `clusters/dev/secrets/homepage-pihole-homepage-key.yaml`
+  ([secrets.md](secrets.md)). The bootstrap applies it; after a change, as root in the clone on the Pi:
 
 ```bash
-read -rs K; sudo k3s kubectl create secret generic pihole-homepage-key -n homepage --from-literal=key="$K"; unset K
-sudo k3s kubectl -n homepage rollout restart deploy/homepage
+sops -d clusters/dev/secrets/homepage-pihole-homepage-key.yaml | k3s kubectl apply -f -
+k3s kubectl -n homepage rollout restart deploy/homepage
 ```
+
+  The env var is `optional`, so Homepage starts without it.
 
 ## Tablet hardening
 
