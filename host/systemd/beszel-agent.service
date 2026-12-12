@@ -7,7 +7,9 @@ Wants=network-online.target
 Type=simple
 ExecStart=/usr/local/bin/beszel-agent
 Environment="PORT=45876"
-Environment="KEY=ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGvyN8kllfa82D1egeRxv0nGCPBFgTxHUW1hujbiHMfr"
+# KEY: the Beszel hub's public key (Beszel → Add System). Beszel starts empty after a rebuild
+# (not in the backup) and makes a new key: add the system again and put the new key here.
+Environment="KEY=ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICys9hDLmKqJ1X0NcwdotY5JNY4cQp4PcwgNkN+oLrRg"
 Restart=always
 RestartSec=5
 

@@ -8,6 +8,12 @@ history and in the [incident postmortems](docs/incidents/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Beszel agent accepts the new hub.** It still carried the v1 hub's public key; Beszel on the rebuilt Pi
+  started empty with a new key, so it showed no systems. The Pi is added again (host `10.42.0.1`, the bridge from
+  the cluster to the host) and the agent has the new key.
+
 ### Changed
 
 - **The Pi-hole widget key comes from SOPS.** `clusters/dev/secrets/homepage-pihole-homepage-key.yaml` replaces the
