@@ -126,7 +126,9 @@ echo "    Repo-Zugang ohne Zugangsdaten"
 
 log "Warten auf Argo CD"
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=10m
-for d in argocd-server argocd-repo-server argocd-applicationset-controller argocd-redis argocd-dex-server; do
+# No argocd-dex-server: dex is disabled (managed-service-catalog/helm/argo-cd/values.yaml), Argo CD logs in
+# through Pocket ID directly. A fresh install never has the deployment, and waiting for it fails.
+for d in argocd-server argocd-repo-server argocd-applicationset-controller argocd-redis; do
   kubectl -n argocd rollout status "deploy/$d" --timeout=10m
 done
 echo "    läuft jetzt: $(running_version)"

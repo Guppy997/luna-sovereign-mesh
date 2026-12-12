@@ -8,6 +8,13 @@ history and in the [incident postmortems](docs/incidents/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`argo-upgrade.sh` no longer waits for `argocd-dex-server`.** dex has been disabled since June 2026; Argo CD
+  logs in through Pocket ID directly. The v1 Pi still had an old dex deployment, so the wait passed there; on the
+  rebuilt Pi it does not exist, and the release switch (`switch-to-main.sh`) stopped right after Argo CD had
+  rolled out.
+
 ## [2.0.0] - 2026-12-11
 
 v2.0: the Pi rebuilt on Ubuntu 26.04 LTS with new credentials, post-quantum encryption, hardware keys for root,
