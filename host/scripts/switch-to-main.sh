@@ -62,9 +62,10 @@ local_env_state() {
 
 # Revisionen aller Quellen, die auf dieses Repo zeigen: "Name Revision" je Zeile
 revisions() {  # $1 = applicationsets | applications
+  # Only .spec: .status keeps the sources of earlier syncs (history), which still name v2 after the switch.
   kubectl -n argocd get "$1" -o json | jq -r --arg url "$REPO_URL" '.items[]
     | .metadata.name as $n
-    | [.. | objects | select(.repoURL? == $url) | (.targetRevision // .revision // "HEAD")]
+    | [.spec | .. | objects | select(.repoURL? == $url) | (.targetRevision // .revision // "HEAD")]
     | unique[] | "\($n) \(.)"'
 }
 
