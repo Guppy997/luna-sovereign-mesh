@@ -33,19 +33,6 @@ ingress:
 env:
   - name: HOMEPAGE_ALLOWED_HOSTS
     value: "luna-sovereign-mesh-dev.luna.local,raspberrypi-1.tailddc8f7.ts.net,raspberrypi-1.tailddc8f7.ts.net:10001,raspberrypi-1.tailddc8f7.ts.net:10009,192.168.178.117,localhost,localhost:3000,homepage,homepage:3000,homepage.homepage.svc.cluster.local,homepage.homepage.svc.cluster.local:3000,raspberrypi-1.tailddc8f7.ts.net:10012"
-  # Beszel-Login fürs Widget. Username lag bis 2026-07-26 im Klartext in dieser
-  # Datei — beide Hälften des Logins kommen jetzt aus demselben Secret
-  # (manuell angelegt in ns homepage, NICHT in Git).
-  - name: HOMEPAGE_VAR_BESZEL_USERNAME
-    valueFrom:
-      secretKeyRef:
-        name: beszel-homepage-credentials
-        key: username
-  - name: HOMEPAGE_VAR_BESZEL_PASSWORD
-    valueFrom:
-      secretKeyRef:
-        name: beszel-homepage-credentials
-        key: password
   # Pi-hole app password for the statistics widget, from
   # clusters/dev/secrets/homepage-pihole-homepage-key.yaml (SOPS). optional: Homepage starts without it.
   - name: HOMEPAGE_VAR_PIHOLE_KEY
@@ -239,13 +226,8 @@ config:
             namespace: beszel
             app: beszel
             siteMonitor: http://beszel.beszel.svc.cluster.local:8090/api/health
-            widget:
-              type: beszel
-              url: http://beszel.beszel.svc.cluster.local:8090
-              username: "{{HOMEPAGE_VAR_BESZEL_USERNAME}}"
-              password: "{{HOMEPAGE_VAR_BESZEL_PASSWORD}}"
-              version: 2
-              systemId: 0j1tq3a7ozs4oqt
+            # No stats widget: Homepage's Beszel widget needs a Beszel superuser (docs of v2.9.1);
+            # CPU and RAM are in the header through Kubernetes, the details are one click away.
         - Grafana:
             href: https://raspberrypi-1.tailddc8f7.ts.net:10001/grafana
             description: Monitoring Dashboards
