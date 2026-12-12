@@ -236,7 +236,7 @@ Deliberate decisions that would look different on a multi-node production platfo
 
 ## Status
 
-**v2.0 built, rebuild test pending.** v1 has been in daily use since June 2026 on a single node. v2.0 rebuilds it on Ubuntu 26.04 LTS with new credentials, post-quantum encryption, hardware keys for root and every app in the cluster ([plan](docs/v2-plan.md)). The repository side is done; next come the new secret values, the rebuild test in a VM and then the switch on the Pi. Until then the running Pi stays on v1 (`main`).
+**v2.0.0 released on 12 December 2026.** v1 had been in daily use since June 2026 on a single node. v2.0 rebuilt it on Ubuntu 26.04 LTS with new credentials, post-quantum encryption, hardware keys for root and every app in the cluster ([plan](docs/v2-plan.md), [release notes](CHANGELOG.md)). The Pi has run v2 since 8 December 2026 and follows `main` since the release; the old credentials are revoked.
 
 **Latest milestones:**
 
@@ -246,7 +246,7 @@ Deliberate decisions that would look different on a multi-node production platfo
 - **Backup consolidation:** three overlapping backup paths merged into one script; credentials encrypted with age before they touch the USB medium; **restore verified end-to-end** for the first time, not just assumed.
 - **Housekeeping:** journald capped (was unbounded at 10% of disk), unattended-upgrade reports moved from a non-existent MTA to ntfy, a failing `unbound-resolvconf` unit retired.
 
-**Up next:** the v2.0 rebuild test in a VM ([docs/vm-test.md](docs/vm-test.md)), then the switch and the release; after that a weekly security check through ntfy, re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)).
+**Up next:** two quiet weeks on `main`, then retire the old keys and the branch `v2` ([release-v2.md](docs/release-v2.md), step 7); a weekly security check through ntfy, re-raise Prometheus retention now that thermal headroom exists, move the Kyverno exclusions to CEL policies, give Traefik one entrypoint per port instead of header matching, print a wall mount for the panel, find a new image source or replacement for MinIO (see [docs/operations.md](docs/operations.md)).
 
 ## Running Services
 

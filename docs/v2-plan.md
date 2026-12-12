@@ -175,9 +175,9 @@ The Luna Dashboard (luna-pwa and luna-adapter) is not part of the rebuild any mo
 
 Release day, step by step: [release-v2.md](release-v2.md).
 
-- [ ] 6.1 Revoke old tokens (GitHub, Tailscale, Docker Hub) and remove the old devices from the tailnet
-- [ ] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey
-- [ ] 6.3 Merge `v2` into `main`, release `v2.0.0`; from here on commits and pull requests are English
+- [x] 6.1 Revoke old tokens (GitHub, Tailscale, Docker Hub) and remove the old devices from the tailnet. *Done 12 December 2026: the v1 Pi's GitHub token with repository access and two expired tokens deleted (the `registry pull (v2)` token stays); all five Docker Hub tokens deleted, v2 pulls from Docker Hub without a login; in Tailscale only the two new OAuth clients are left (`tag:pi`, `pwa-sidecar`), no old auth keys; the v1 Pi had already left the tailnet.*
+- [x] 6.2 GitHub: `main` only through pull requests with passing CI, secret scanning with push protection, commits signed with a YubiKey. *Done 11 and 12 December 2026: Git signs through Homebrew's `ssh-keygen` behind a wrapper that announces the touch, all three keys are signing keys on GitHub, the ruleset "main schützen" requires signed commits.*
+- [x] 6.3 Merge `v2` into `main`, release `v2.0.0`; from here on commits and pull requests are English. *Done 11 and 12 December 2026: #139 took `main` into `v2` with `merge -s ours`, #140 merged `v2` into `main`, signed tag and release v2.0.0, the Pi switched to `main` with `switch-to-main.sh` (two script bugs fixed in #141 and #142), Argo CD login through Pocket ID works.*
 - [ ] 6.4 After two stable weeks: delete `v2-migration` and the copy on the laptop; retire the old recovery key
 - [ ] 6.5 Weekly security check through ntfy, including a scan of the logs for known token patterns; rebuild test in a VM every three months
 
