@@ -17,6 +17,9 @@ history and in the [incident postmortems](docs/incidents/).
 - **`switch-to-main.sh` checks only what the applications point at now.** Its final check also read the sync
   history in `.status`, which still names `v2` after the switch, and reported all 19 applications as not on `main`
   although they were.
+- **The release checklist warns that merging `v2` deletes the branch.** The repository deletes the head branch of a
+  merged pull request; until the Pi was switched, Argo CD could not resolve `v2`. `docs/release-v2.md` step 3 now
+  says how to put it back.
 
 ## [2.0.0] - 2026-12-11
 

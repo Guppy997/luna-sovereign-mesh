@@ -1,5 +1,7 @@
 # Releasing v2.0
 
+Steps 1 to 6 were done on 11 and 12 December 2026; step 7 is still ahead. The notes on what went wrong that day are in the steps, for the next release that works like this one.
+
 The checklist for Phase 6 of the [v2.0 plan](v2-plan.md) on release day. The Pi runs v2 since 8 December 2026, but Argo CD on it still follows the branch `v2`. Releasing means: `v2` becomes `main`, the Pi follows `main` again, and the old credentials go.
 
 Plan about an hour on a day when the Pi has run quietly. Every step touches the YubiKey (daily key) several times. Work through the steps in this order; each one says what it changes.
@@ -51,7 +53,15 @@ In the same branch, rename `## [Unreleased]` in `CHANGELOG.md` to `## [2.0.0] - 
 1. Open a pull request from `v2` into `main` (`gh pr create --base main --head v2`). The old draft #56 is closed as merged since #104 and cannot be used.
 2. After step 2 GitHub reports no conflicts, and the merge result is exactly the files of `v2`.
 3. Merge it with **Create a merge commit**, not squash or rebase. `switch-to-main.sh` checks that `v2` is part of `main`'s history, and the history of the switch stays readable.
-4. Tag and publish, in your own terminal:
+4. Check right away that the branch `v2` still exists. The repository deletes the head branch of a merged pull request, and `v2` is one: on 11 December 2026 it was gone a few minutes after the merge. Until step 4 the Pi follows `v2`, so Argo CD then shows every application as sync "Unknown" ("unable to resolve 'v2'"); the workloads keep running. Put it back at its last commit, the second parent of the merge commit:
+
+   ```bash
+   git fetch origin
+   git push origin "$(git rev-parse origin/main^2):refs/heads/v2"
+   ```
+
+   The button "Restore branch" on the pull request does the same; on release day the click did not take.
+5. Tag and publish, in your own terminal:
 
    ```bash
    git fetch origin
