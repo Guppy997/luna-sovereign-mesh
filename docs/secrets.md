@@ -73,6 +73,7 @@ The database passwords must be the same in both fields of their file: `database-
 | `external-secrets-homeassistant-kiserver-ssh.yaml` | (SSH key) | Home Assistant switches the AI server off | new `ed25519` key pair, the public key on the AI server (Phase 3.4) |
 | `external-secrets-homeassistant-token.yaml` | `token` | Homepage widget and the Jarvis control page read Home Assistant | Home Assistant → your profile → Security → long-lived access token |
 | `homepage-beszel-homepage-credentials.yaml` | `username`, `password` | Homepage's Beszel widget | a Beszel user for the widget, created in Beszel |
+| `homepage-pihole-homepage-key.yaml` | `key` | Homepage's Pi-hole widget | Pi-hole → Settings → Web interface / API → app password (Pi-hole lives on the host, its admin password comes from the vault through `pihole setpassword`) |
 | `external-secrets-grafana-oidc.yaml`, `external-secrets-argocd-oidc.yaml` | client secret | login through Pocket ID | the OIDC clients in Pocket ID (Phase 5.4, [security.md](security.md#pocket-id)) |
 
 Some of these exist only once the new Pi runs: the Home Assistant token, the Beszel user and the Pocket ID client secrets. They stay `ERSETZEN` until Phase 5 and are filled in then; the apps that use them start anyway, with that one widget or login not working yet.

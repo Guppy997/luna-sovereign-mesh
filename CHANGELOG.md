@@ -8,6 +8,12 @@ history and in the [incident postmortems](docs/incidents/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The Pi-hole widget key comes from SOPS.** `clusters/dev/secrets/homepage-pihole-homepage-key.yaml` replaces the
+  Secret made by hand, so a rebuild brings it back. The Pi-hole admin password restored from the v1 backup is
+  replaced by a new one from the vault.
+
 ## [2.0.1] - 2026-12-12
 
 Fixes found on release day.

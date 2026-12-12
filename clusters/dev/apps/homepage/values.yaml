@@ -46,8 +46,8 @@ env:
       secretKeyRef:
         name: beszel-homepage-credentials
         key: password
-  # Pi-hole-App-Passwort fürs Statistik-Widget (manuell angelegt in ns homepage,
-  # NICHT in Git). optional: Homepage startet auch, solange das Secret fehlt.
+  # Pi-hole app password for the statistics widget, from
+  # clusters/dev/secrets/homepage-pihole-homepage-key.yaml (SOPS). optional: Homepage starts without it.
   - name: HOMEPAGE_VAR_PIHOLE_KEY
     valueFrom:
       secretKeyRef:
