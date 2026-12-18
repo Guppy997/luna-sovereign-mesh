@@ -91,7 +91,9 @@ Then set both fields as under "Entering a value": `printf '%s' "$VALUE" | jq -Rs
 
 ### OpenClaw (cloud VM)
 
-The Pi holds no OpenClaw secrets in v2.0 for now: the Luna Dashboard (luna-pwa with its adapter) was removed from the rollout and returns in a new version ([v2 plan](v2-plan.md#special-task-in-v20-luna-pwa-new-version)); until then OpenClaw is reached through Signal. When the v1 Pi is switched off, remove its device from the OpenClaw gateway on the Oracle Cloud VM and replace the gateway token there. The new Luna PWA gets its own token and device key then.
+The Pi holds no OpenClaw secrets in v2.0 for now: the Luna Dashboard (luna-pwa with its adapter) was removed from the rollout and returns in a new version ([v2 plan](v2-plan.md#special-task-in-v20-luna-pwa-new-version)); until then OpenClaw is reached through its own app, paired over the tailnet. On 18 December 2026 the v1 Pi's device was removed from the OpenClaw gateway on the Oracle Cloud VM and the gateway token was replaced; the new token lives only in the vault. The new Luna PWA gets its own token and device key then.
+
+To pair a phone, run `openclaw qr --limited --public-url wss://<host>.<tailnet>.ts.net` on the VM and scan the code in the app; the app refuses unencrypted addresses, and `--limited` leaves out admin rights. The gateway has to trust Tailscale Serve through `gateway.trustedProxies`: Serve forwards to the VM's own tailnet address, so that address belongs in the list next to `127.0.0.1`. Without it the HTTPS link answers 403 with "Proxy client attribution is required".
 
 ## New tokens (Phase 3.4)
 
@@ -148,7 +150,7 @@ The v1 Pi keeps running until the switch (Phase 5) and still uses the old creden
 | GitHub token with repository access (`ARGOCD_GIT_PAT_OR_PASSWORD`) | Argo CD reading the repository | 6.1 |
 | old registry token | image pulls | 6.1 |
 | old Tailscale OAuth client and auth keys | the app sidecars, the Pi's login | 6.1 |
-| old OpenClaw gateway token and device | Luna Dashboard on the v1 Pi | at the switch, when the v1 Pi is off |
+| old OpenClaw gateway token and device | Luna Dashboard on the v1 Pi | 5.6, done 18 December 2026 |
 | old SSH key on the AI server | Home Assistant v1 switching it off | 5.5 |
 
 Revoking earlier would break the running Pi: Argo CD would stop syncing, and pods that restart could not pull their images.

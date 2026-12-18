@@ -25,6 +25,10 @@ history and in the [incident postmortems](docs/incidents/).
 - **The Pi-hole widget key comes from SOPS.** `clusters/dev/secrets/homepage-pihole-homepage-key.yaml` replaces the
   Secret made by hand, so a rebuild brings it back. The Pi-hole admin password restored from the v1 backup is
   replaced by a new one from the vault.
+- **OpenClaw is reached through its own app, not through Signal** (plan step 5.6). The v1 Pi's device is removed from
+  the gateway on the cloud VM, the gateway token is replaced, failed logins are rate limited, and the phone is paired
+  with limited operator rights. `docs/secrets.md` describes the pairing and the `gateway.trustedProxies` setting that
+  Tailscale Serve needs. Signal stays an option for later.
 
 ## [2.0.1] - 2026-12-12
 

@@ -160,15 +160,15 @@ The order and what changes for the devices: [migration-v1-to-v2.md](migration-v1
 - [x] 5.3 Check what the VM could not: backup stick, network. The nightly backup reports success; from the LAN only 22 and 53 answer; Pi-hole answers the LAN and, since 10 December, the tailnet
 - [x] 5.4 Pocket ID: passkeys on both YubiKeys, group `luna_admins`, OIDC clients for Grafana, Argo CD, AFFiNE and Beszel and their secrets ([security.md](security.md#pocket-id)). Done 9 December 2026; AFFiNE logs in through Pocket ID. Not yet: Beszel's side of the login and its widget user, and Argo CD's login, which comes with the release
 - [x] 5.5 Home Assistant is ready to be set up; AI server: user `ha-poweroff` with the new key, old key removed ([docs/homeassistant.md](homeassistant.md)). Done 10 December 2026: set up through the tunnel, token in SOPS, switching on and off tested, old key and sudo rule gone
-- [ ] 5.6 OpenClaw through Signal: connect Signal to the OpenClaw gateway on the cloud VM, so the assistant is reachable without the Luna Dashboard. On the gateway, remove the v1 Pi's device and replace the old gateway token ([secrets.md](secrets.md#openclaw-cloud-vm))
+- [x] 5.6 OpenClaw through its own app instead of Signal, so the assistant is reachable without the Luna Dashboard. *Done 18 December 2026: the v1 Pi's device is removed from the gateway on the cloud VM, the gateway token is replaced (the new one is only in the vault), failed logins are rate limited, and the phone is paired with the OpenClaw app through the tailnet with limited operator rights. Signal stays an option for later: it would be an inbound channel from the internet and needs its own number and tighter agent rights first* ([secrets.md](secrets.md#openclaw-cloud-vm))
 
 **Fallback** if the switch fails: flash Ubuntu 24.04, check out `v1.0.0`, restore the old Pi key from the backup stick with the old recovery key.
 
 ## Special task in v2.0: Luna PWA, new version
 
-The Luna Dashboard (luna-pwa and luna-adapter) is not part of the rebuild any more: it was removed from `v2` on 8 December 2026 because it is being reworked. Until the new version exists, OpenClaw is used through Signal (5.6).
+The Luna Dashboard (luna-pwa and luna-adapter) is not part of the rebuild any more: it was removed from `v2` on 8 December 2026 because it is being reworked. Until the new version exists, OpenClaw is used through its own app (5.6).
 
-- [ ] L.1 Rework the Luna PWA in its own repository; decide what it still needs next to Signal
+- [ ] L.1 Rework the Luna PWA in its own repository; decide what it still needs next to the OpenClaw app
 - [ ] L.2 Bring it back into the cluster as its own app with its own tailnet node, new OpenClaw token and device key in SOPS, an entry on the Homepage and in the bootstrap's app list; measure its memory before it joins the rollout
 
 ## Phase 6: Close

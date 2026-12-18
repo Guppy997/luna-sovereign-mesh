@@ -99,7 +99,7 @@ Kubernetes Cluster (k3s, ARM64, Ubuntu 26.04 LTS)
 ├── Home Assistant     Smart home (host network)
 │
 └── AI Stack
-    ├── Signal           Chat with OpenClaw (planned; the Luna PWA returns in a new version)
+    ├── OpenClaw app     Chat with OpenClaw from the phone, paired through the tailnet (the Luna PWA returns in a new version)
     └── OpenClaw         AI assistant backend (Oracle Cloud, via Tailscale)
 
 Host (outside Kubernetes, no Docker)
