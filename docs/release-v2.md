@@ -113,4 +113,4 @@ After two quiet weeks on `main`:
 - retire the old recovery key and the old age key;
 - delete the branch `v2` on GitHub.
 
-Not part of the release, still on the list: the Pi-hole password and its Homepage key, Beszel's login through Pocket ID and its Homepage user, the decision on monitoring, and OpenClaw through Signal (5.6).
+Not part of the release, still on the list: the Pi-hole password and its Homepage key, Beszel's login through Pocket ID and its Homepage user, the decision on monitoring, and OpenClaw through its own app instead of Signal (5.6, done 18 December 2026).
