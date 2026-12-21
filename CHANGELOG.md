@@ -29,6 +29,10 @@ history and in the [incident postmortems](docs/incidents/).
   the gateway on the cloud VM, the gateway token is replaced, failed logins are rate limited, and the phone is paired
   with limited operator rights. `docs/secrets.md` describes the pairing and the `gateway.trustedProxies` setting that
   Tailscale Serve needs. Signal stays an option for later.
+- **The AI server has its own Tailscale tag.** `tag:ai-server` replaces the untagged device that counted as one of
+  your devices and had all their rights. Your devices may reach it; it may only ask the Pi for DNS. New `tests`
+  entries pin this and the one-way rule for the OpenClaw node and the app sidecars. `docs/disaster-recovery.md`
+  and `docs/security.md` describe the rules.
 
 ## [2.0.1] - 2026-12-12
 
