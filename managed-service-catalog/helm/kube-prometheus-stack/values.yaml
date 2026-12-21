@@ -59,7 +59,7 @@ kube-prometheus-stack:
     resources:
       requests:
         cpu: 10m
-        memory: 100Mi
+        memory: 32Mi
       limits:
         memory: 100Mi
     securityContext:
@@ -110,7 +110,7 @@ kube-prometheus-stack:
       resources:
         requests:
           cpu: 10m
-          memory: 100Mi
+          memory: 48Mi
         limits:
           memory: 100Mi
       securityContext:
@@ -169,7 +169,7 @@ kube-prometheus-stack:
       resources:
         requests:
           cpu: 10m
-          memory: 100Mi
+          memory: 48Mi
         limits:
           memory: 100Mi
       securityContext:
@@ -189,7 +189,7 @@ kube-prometheus-stack:
     resources:
       requests:
         cpu: 10m
-        memory: 100Mi
+        memory: 48Mi
       limits:
         memory: 100Mi
     securityContext:
@@ -212,7 +212,7 @@ prometheus-blackbox-exporter:
   resources:
     requests:
       cpu: 10m
-      memory: 100Mi
+      memory: 32Mi
     limits:
       memory: 100Mi
   podSecurityContext:

@@ -154,7 +154,7 @@ It runs as root only and unattended; only without the Tailscale OAuth client (st
   - all secrets from `clusters/dev/secrets/` via `sops -d | kubectl apply`;
   - Argo CD via `kubara bootstrap`, with `.env` generated from the encrypted `kubara-env-secret.yaml`;
   - the platform switches from `config.yaml` as labels on Argo CD's cluster secret;
-  - the Applications listed in `clusters/dev/apps.enabled` ([ADR 0005](adr/0005-core-first-on-8-gb.md): the core first; AFFiNE, Home Assistant, Plane and the monitoring stack are switched on later, one by one);
+  - the Applications listed in `clusters/dev/apps.enabled` ([ADR 0005](adr/0005-core-first-on-8-gb.md): the core first; AFFiNE, Home Assistant, Plane and the first stage of the monitoring stack are switched on one by one, Loki and Alloy stay off for now);
   - the `tailscale serve` port map;
   - the account `claude` for the AI assistant (read-only).
 - **Last:** sudo only with a YubiKey plugged into the Pi.

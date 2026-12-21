@@ -22,6 +22,10 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- **Monitoring stage 1 is switched on:** Prometheus, Grafana (login through Pocket ID), Alertmanager with its ntfy
+  route, the exporters and `monitoring-alerts`. The requests of the stack follow what its pieces use (about 730 MiB
+  instead of about 930 MiB), limits unchanged, so it fits next to the services. Loki, Alloy and Policy Reporter stay
+  off. ADR 0005 has the budget.
 - **The node reserves 300 MiB for the rest of the system instead of 500 MiB.** Tailscale, Pi-hole, Unbound and
   journald use about 0.2 GB on the Pi, so 200 MiB more can be requested by pods (about 4.8 GiB). `kube-reserved`
   and the eviction threshold stay. The file reaches the Pi with the next `bootstrap.sh`, which restarts k3s.
