@@ -6,11 +6,12 @@ disable:
 #   kube-reserved    für k3s selbst: API-Server, Datenbank, Controller, kubelet,
 #                    containerd (gemessen 2,0 bis 2,1 GB)
 #   system-reserved  für das übrige System: Tailscale, Pi-hole, Unbound, journald
+#                    (gemessen 0,2 GB)
 #   eviction-hard    unter 500 MiB frei räumt der kubelet Pods; die Schwellen für
 #                    die Platte sind die von k3s und müssen hier mit stehen, sonst
 #                    entfallen sie
-# Für Pods verteilbar: RAM − 2200 − 500 − 500 MiB, auf 8 GB etwa 4,7 GiB.
+# Für Pods verteilbar: RAM − 2200 − 300 − 500 MiB, auf 8 GB etwa 4,8 GiB.
 kubelet-arg:
   - kube-reserved=memory=2200Mi
-  - system-reserved=memory=500Mi
+  - system-reserved=memory=300Mi
   - eviction-hard=memory.available<500Mi,nodefs.available<5%,imagefs.available<5%
