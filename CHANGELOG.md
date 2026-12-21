@@ -22,6 +22,9 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- **The node reserves 300 MiB for the rest of the system instead of 500 MiB.** Tailscale, Pi-hole, Unbound and
+  journald use about 0.2 GB on the Pi, so 200 MiB more can be requested by pods (about 4.8 GiB). `kube-reserved`
+  and the eviction threshold stay. The file reaches the Pi with the next `bootstrap.sh`, which restarts k3s.
 - **Memory requests follow the measurement again.** With the services on, the node had 95 % of its memory requested
   while the pods used about 3.5 GB, so the monitoring would not have been scheduled. Plane, AFFiNE, the Argo CD
   application controller and the Kyverno, cert-manager and external-secrets controllers request less; Home

@@ -90,13 +90,13 @@ Switching a service on is a change in Git and `./bootstrap.sh cluster` on the Pi
 | Setting | Value | Why |
 |---|---|---|
 | `kube-reserved` | 2200 MiB | k3s itself; measured 2.0 GB in the VM with the core, 2.1 GB on v1 |
-| `system-reserved` | 500 MiB | the rest of the host; measured 0.2 GB, with room for Tailscale, Pi-hole and Unbound |
+| `system-reserved` | 300 MiB | the rest of the host; measured 0.2 GB, with room for Tailscale, Pi-hole and Unbound (500 MiB at first) |
 | `eviction-hard` | below 500 MiB available | the kubelet evicts pods before k3s runs short; the thresholds for the disk stay as k3s sets them |
 | `MemorySwapMax=0` for `k3s.service` | | k3s is never swapped out; its memory is reserved instead |
 
-This leaves about 4.7 GiB for pods on 8 GB. A pod whose request does not fit stays `Pending` instead of tipping
-the node over, so the requests have to be honest: the core requested 3.6 GiB in the first measured run and used
-1.3 GB.
+This leaves about 4.8 GiB for pods on 8 GB (4.7 GiB with the first 500 MiB for `system-reserved`). A pod whose
+request does not fit stays `Pending` instead of tipping the node over, so the requests have to be honest: the
+core requested 3.6 GiB in the first measured run and used 1.3 GB.
 
 **Requests follow measurements.** A request is the higher of two measured values (v1 after three weeks, the VM
 with the core) plus about 30 %; limits stay where they were, so a start-up peak still has room. That brings the
