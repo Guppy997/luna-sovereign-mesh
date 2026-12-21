@@ -69,8 +69,12 @@ The bootstrap logs the Pi in with an OAuth client, so it needs no browser. The P
    | `tag:pi` | `tag:openclaw-server:18789` | the Luna adapter talks to the OpenClaw gateway; Homepage's OpenClaw tile checks it there, not on 443 |
    | `tag:pi` | `tag:pwa-sidecar:443` | pods reach Pocket ID and the apps by their tailnet names |
    | `tag:wallpanel` | `tag:pi:` the wall panel ports | as in [wallpanel.md](wallpanel.md#tailscale-policy) |
+   | your devices | `tag:ai-server:*` | administer the AI server |
+   | `tag:ai-server` | `tag:pi:53` | the tailnet's DNS resolver is the Pi (Pi-hole), so the AI server has to ask it |
 
-   Nothing allows `tag:pi` to reach your devices; add a `tests` entry that denies it, so a later edit cannot open that by accident. The AI server is reached over the LAN and needs no rule.
+   Nothing allows `tag:pi` to reach your devices; add a `tests` entry that denies it, so a later edit cannot open that by accident. Do the same for the sources that have no rule at all (`tag:openclaw-server`, `tag:pwa-sidecar`) and for `tag:ai-server`, which may reach nothing but DNS on the Pi.
+
+   The AI server needs its own tag (`tag:ai-server`, owned by `autogroup:admin` in `tagOwners`, set in the admin console under Machines, Edit ACL tags, and without key expiry). An untagged AI server counts as one of your devices and gets all their rights. Home Assistant switches it on and off over the LAN (Wake-on-LAN and SSH), not through the tailnet, so no rule from `tag:pi` is needed.
 2. Settings → **Trust credentials** → **+ Credential** → **OAuth** (older consoles: Settings → OAuth clients). Description `luna pi bootstrap`, scope **Auth Keys: Write** and nothing else, tag `tag:pi`. Copy the secret (`tskey-client-…`) into the vault at once; it is shown only once.
 3. Store it, on the laptop. SOPS encrypts it to the Pi, the paper key and both YubiKeys (`.sops.yaml`); encrypting needs no touch:
 
