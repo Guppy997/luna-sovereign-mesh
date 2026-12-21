@@ -105,6 +105,17 @@ the slack was in the platform: Argo CD, Kyverno, cert-manager, external-secrets 
 request equal to limit; with a lower request they are no longer the last to be evicted. Lowering their limits
 instead would have risked crashes at start-up.
 
+**Requests after the services joined** (21 December 2026, Pi with the core, AFFiNE, Home Assistant and Plane on).
+The node had 95 % of its allocatable memory requested while the pods used about 3.5 GB, so nothing more could be
+scheduled although about 2.4 GB of RAM was free. Two rules came out of it. Where a pod used more than it requested
+(Home Assistant, the Argo CD ApplicationSet controller, Jarvis Control, Pocket ID, Vaultwarden, the Ausrichtung
+backend, the cert-manager webhook), the request was raised to the use plus about 30 %. For Plane and AFFiNE,
+which one person uses and which may be slow, "measured plus 30 %" would have saved almost nothing, so their
+requests sit below their use on purpose, with the limits unchanged. Under memory pressure they are evicted first,
+which is the order wanted. The Argo CD application controller and the Kyverno and cert-manager controllers
+were cut to their measured use plus a margin. An init container counts towards the request of its pod, so the
+migration steps of Plane and AFFiNE request no more than the app itself.
+
 **Containers may signal their own processes again.** `host/apparmor/cri-containerd.apparmor.d` is containerd's
 profile with the two rules of the upstream fix (containerd PR #14487); the bootstrap loads it before k3s starts.
 AppArmor and Ubuntu's restriction stay on. The file goes when k3s ships a containerd with the fix
@@ -147,7 +158,7 @@ was out of memory, not the node ([vm-test.md, section 5](../vm-test.md#5-check-p
   least 1.5 GB available at the end). A change counts when these numbers say so
   ([docs/vm-test.md](../vm-test.md)).
 - Still to do: let pods use the swap (`LimitedSwap`); until then the zram swap is hardly used. The requests of
-  AFFiNE, Home Assistant and Plane are checked when each is switched on.
+  AFFiNE, Home Assistant and Plane were checked on 21 December 2026 (see above).
 
 ## Alternatives considered
 

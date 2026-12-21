@@ -84,7 +84,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 112Mi
             limits:
               memory: 256Mi
           volumeMounts:
@@ -145,7 +145,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 208Mi
+              memory: 112Mi
             limits:
               memory: 768Mi
           volumeMounts:
