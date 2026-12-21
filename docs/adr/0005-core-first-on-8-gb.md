@@ -116,6 +116,13 @@ which is the order wanted. The Argo CD application controller and the Kyverno an
 were cut to their measured use plus a margin. An init container counts towards the request of its pod, so the
 migration steps of Plane and AFFiNE request no more than the app itself.
 
+**Monitoring in two stages** (22 December 2026). Stage 1 is Prometheus, Grafana, Alertmanager, the exporters and
+`monitoring-alerts`; stage 2 is Loki, Alloy and Policy Reporter. With the chart's own requests stage 1 asked for
+about 930 MiB, which did not fit into the 920 MiB left after the cuts above and `system-reserved` at 300 MiB. The
+requests now follow what the pieces use (Prometheus keeps one day of data at a 60 second interval): about 730 MiB
+in total, limits unchanged. Stage 2 is not switched on: it needs about 450 MiB more and would fill the node.
+It comes only after this stage has run for a while and been measured.
+
 **Containers may signal their own processes again.** `host/apparmor/cri-containerd.apparmor.d` is containerd's
 profile with the two rules of the upstream fix (containerd PR #14487); the bootstrap loads it before k3s starts.
 AppArmor and Ubuntu's restriction stay on. The file goes when k3s ships a containerd with the fix

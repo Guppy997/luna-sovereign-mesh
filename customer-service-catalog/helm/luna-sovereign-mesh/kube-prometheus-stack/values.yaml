@@ -6,7 +6,7 @@ kube-prometheus-stack:
   prometheusOperator:
     resources:
       requests:
-        memory: 100Mi
+        memory: 64Mi
       limits:
         memory: 200Mi
     prometheusConfigReloader:
@@ -45,7 +45,7 @@ kube-prometheus-stack:
       evaluationInterval: 60s
       resources:
         requests:
-          memory: 64Mi
+          memory: 192Mi
         limits:
           memory: 512Mi
       serviceMonitorSelector:

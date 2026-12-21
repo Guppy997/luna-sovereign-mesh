@@ -8,6 +8,4 @@ homepage lern-pwa fitness-pwa ausrichtung beszel
 affine
 homeassistant
 plane
-
-# Noch nicht aktiv:
-# monitoring-alerts   # braucht kube-prometheus-stack: enabled in config.yaml
+monitoring-alerts
