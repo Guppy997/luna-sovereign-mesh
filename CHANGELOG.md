@@ -22,6 +22,11 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- **Memory requests follow the measurement again.** With the services on, the node had 95 % of its memory requested
+  while the pods used about 3.5 GB, so the monitoring would not have been scheduled. Plane, AFFiNE, the Argo CD
+  application controller and the Kyverno, cert-manager and external-secrets controllers request less; Home
+  Assistant, Jarvis Control, Pocket ID, Vaultwarden, the Ausrichtung backend and two controllers that used more than
+  they requested request more. No limit changes. About 0.5 GiB of requests are freed. ADR 0005 has the reasoning.
 - **The Pi-hole widget key comes from SOPS.** `clusters/dev/secrets/homepage-pihole-homepage-key.yaml` replaces the
   Secret made by hand, so a rebuild brings it back. The Pi-hole admin password restored from the v1 backup is
   replaced by a new one from the vault.

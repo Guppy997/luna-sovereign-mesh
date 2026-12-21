@@ -57,7 +57,7 @@ argo-cd:
     resources:
       requests:
         cpu: 100m
-        memory: 48Mi
+        memory: 96Mi
       limits:
         memory: 256Mi
     livenessProbe:
@@ -126,7 +126,7 @@ argo-cd:
     resources:
       requests:
         cpu: 250m
-        memory: 448Mi
+        memory: 320Mi
       limits:
         # Controller needs ~650-700Mi at steady state with current app count;
         # 600Mi caused a sustained OOMKill crash loop (see docs/incidents/2026-06-12-argocd-oom-crashloop.md)
