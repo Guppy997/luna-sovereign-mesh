@@ -233,8 +233,8 @@ kube-prometheus-stack:
       additionalLabels:
         monitoring.instance: luna-sovereign-mesh-dev
   grafana:
-    # The old pod stops before the new one starts: Grafana's request does not
-    # fit on this node twice.
+    # The old pod is deleted first, then the new one is created: Grafana's
+    # request does not fit on this node twice.
     deploymentStrategy:
       type: RollingUpdate
       rollingUpdate:

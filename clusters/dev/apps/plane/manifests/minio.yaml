@@ -33,7 +33,7 @@ metadata:
   namespace: plane
 spec:
   replicas: 1
-  # The old pod stops before the new one starts: the node has no room for two.
+  # The old pod is deleted first, then the new one is created: the node has no room for two.
   # Not "Recreate": Server-Side Apply refuses that switch on a running Deployment.
   strategy:
     type: RollingUpdate
