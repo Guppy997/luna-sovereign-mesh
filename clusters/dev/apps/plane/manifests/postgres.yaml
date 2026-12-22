@@ -117,17 +117,19 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 60
+          # An exec probe writes two audit lines to the journal each time, so the
+          # frequent check is a plain TCP connect and the real one runs once a minute.
           livenessProbe:
             exec:
               command: [pg_isready, -U, plane, -d, plane]
-            periodSeconds: 10
+            periodSeconds: 60
             timeoutSeconds: 5
-            failureThreshold: 5
+            failureThreshold: 3
           readinessProbe:
-            exec:
-              command: [pg_isready, -U, plane, -d, plane]
+            tcpSocket:
+              port: 5432
             initialDelaySeconds: 5
-            periodSeconds: 5
+            periodSeconds: 10
             timeoutSeconds: 3
           resources:
             requests:
