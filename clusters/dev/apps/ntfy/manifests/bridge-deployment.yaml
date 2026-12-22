@@ -35,14 +35,17 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          # An exec probe writes two audit lines to the journal each time, so the
+          # frequent check is a plain TCP connect and the real one runs once a minute.
           readinessProbe:
-            exec:
-              command: ["/bin/alertmanager-ntfy", "--health-check"]
+            tcpSocket:
+              port: 8000
             initialDelaySeconds: 5
           livenessProbe:
             exec:
               command: ["/bin/alertmanager-ntfy", "--health-check"]
             initialDelaySeconds: 15
+            periodSeconds: 60
           resources:
             requests:
               cpu: 10m

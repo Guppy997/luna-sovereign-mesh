@@ -22,6 +22,10 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- **Health checks run far fewer commands inside the containers.** Every exec probe writes two AppArmor audit lines,
+  and with about 106,000 probes a day the journal reached back 12 days instead of 3 months. Postgres, Redis and the
+  ntfy bridge now answer a TCP connect for readiness, and the real command runs once a minute as the liveness probe.
+  A hung database is restarted after three minutes instead of under one.
 - **Monitoring stage 1 is switched on:** Prometheus, Grafana (login through Pocket ID), Alertmanager with its ntfy
   route, the exporters and `monitoring-alerts`. The requests of the stack follow what its pieces use (about 730 MiB
   instead of about 930 MiB), limits unchanged, so it fits next to the services. Loki, Alloy and Policy Reporter stay

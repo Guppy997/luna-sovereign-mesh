@@ -62,17 +62,19 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          # An exec probe writes two audit lines to the journal each time, so the
+          # frequent check is a plain TCP connect and the real one runs once a minute.
           livenessProbe:
             exec:
               command: [redis-cli, ping]
             initialDelaySeconds: 10
-            periodSeconds: 10
+            periodSeconds: 60
             timeoutSeconds: 3
           readinessProbe:
-            exec:
-              command: [redis-cli, ping]
+            tcpSocket:
+              port: 6379
             initialDelaySeconds: 5
-            periodSeconds: 5
+            periodSeconds: 10
             timeoutSeconds: 3
           resources:
             requests:
