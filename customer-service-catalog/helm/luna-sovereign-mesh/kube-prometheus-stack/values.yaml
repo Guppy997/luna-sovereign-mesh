@@ -233,6 +233,13 @@ kube-prometheus-stack:
       additionalLabels:
         monitoring.instance: luna-sovereign-mesh-dev
   grafana:
+    # The old pod stops before the new one starts: Grafana's request does not
+    # fit on this node twice.
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
     # Grafana-Chart 13 (ab kube-prometheus-stack 89) rendert sonst einen
     # Helm-Test-Pod (bats) ohne securityContext — den bräuchte hier niemand
     # und Kyverno würde ihn ablehnen.
