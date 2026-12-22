@@ -33,6 +33,13 @@ metadata:
   namespace: plane
 spec:
   replicas: 1
+  # The old pod is deleted first, then the new one is created: the node has no room for two.
+  # Not "Recreate": Server-Side Apply refuses that switch on a running Deployment.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: minio

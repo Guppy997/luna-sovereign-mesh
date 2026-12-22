@@ -10,6 +10,12 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Fixed
 
+- **Updates no longer wait for memory that is not there.** Vaultwarden, Beszel, MinIO, AFFiNE and its Redis,
+  Homepage and Grafana now delete the old pod before they create the new one. The node has about 144 MiB left to
+  schedule, so a second AFFiNE or Grafana pod would have stayed pending, and Vaultwarden started a second instance
+  on the same database. Each update now means a short pause. Server-Side Apply refuses a switch to `Recreate`, so
+  this uses `maxSurge: 0`. Unlike `Recreate` it does not wait for the old pod to be gone: the new one can start
+  while the old one is still shutting down.
 - **The Beszel agent accepts the new hub.** It still carried the v1 hub's public key; Beszel on the rebuilt Pi
   started empty with a new key, so it showed no systems. The Pi is added again (host `10.42.0.1`, the bridge from
   the cluster to the host) and the agent has the new key.
