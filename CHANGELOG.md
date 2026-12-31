@@ -28,6 +28,9 @@ history and in the [incident postmortems](docs/incidents/).
 
 ### Changed
 
+- **AFFiNE 0.27.5.** The desktop app updates itself, and from 0.27.5 on it only talks to a server of at least the same
+  version, so sync stopped. The server in turn now only syncs with apps from 0.27.5 on; the web version always fits.
+  The update migrates the database, so the way back is the backup, not the old image.
 - **Health checks run far fewer commands inside the containers.** Every exec probe writes two AppArmor audit lines,
   and with about 106,000 probes a day the journal reached back 12 days instead of 3 months. Postgres, Redis and the
   ntfy bridge now answer a TCP connect for readiness, and the real command runs once a minute as the liveness probe.
