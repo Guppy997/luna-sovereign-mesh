@@ -69,7 +69,7 @@ spec:
             limits:
               memory: 32Mi
         - name: migrate
-          image: ghcr.io/toeverything/affine:stable@sha256:b649f5ce2384ffdf13c23bccf81d759e15973d59d0b0058af65d895a84373099
+          image: ghcr.io/toeverything/affine:stable@sha256:972600b96043648d6ddc5587298d18ad020507c969c779475877157567d0c687
           command: [node, ./scripts/self-host-predeploy.js]
           env:
             - name: DATABASE_URL
@@ -105,7 +105,7 @@ spec:
               mountPath: /root/.cache
       containers:
         - name: affine
-          image: ghcr.io/toeverything/affine:stable@sha256:b649f5ce2384ffdf13c23bccf81d759e15973d59d0b0058af65d895a84373099
+          image: ghcr.io/toeverything/affine:stable@sha256:972600b96043648d6ddc5587298d18ad020507c969c779475877157567d0c687
           env:
             - name: NODE_ENV
               value: production
